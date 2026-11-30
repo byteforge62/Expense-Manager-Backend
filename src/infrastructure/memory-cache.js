@@ -20,10 +20,14 @@ const DEFAULT_TTL_MS = 30_000;
 const MAX_ENTRIES = 500;
 
 const store = new Map();
+// Loads currently running, so concurrent readers of one key share a single
+// computation instead of stampeding MongoDB with the same query.
+const inFlight = new Map();
 
 const stats = {
   hits: 0,
   misses: 0,
+  coalesced: 0,
   invalidations: 0,
   errors: 0,
 };
@@ -101,6 +105,7 @@ const clear = () => {
 /**
  * Returns the cached value or computes, stores and returns a fresh one.
  * Loader failures are never cached and always propagate to the caller.
+ * Concurrent calls for the same key await one shared load.
  */
 const getOrSet = async (key, ttlMs, loader) => {
   const cached = get(key);
@@ -109,9 +114,26 @@ const getOrSet = async (key, ttlMs, loader) => {
     return cached;
   }
 
-  const value = await loader();
-  set(key, value, ttlMs);
-  return value;
+  const pending = inFlight.get(key);
+
+  if (pending) {
+    stats.coalesced += 1;
+    return pending;
+  }
+
+  // The loader is invoked synchronously (up to its first await) so a second
+  // caller in the same tick definitely joins this load rather than starting
+  // another one.
+  const loading = (async () => {
+    const value = await loader();
+    set(key, value, ttlMs);
+    return value;
+  })().finally(() => {
+    inFlight.delete(key);
+  });
+
+  inFlight.set(key, loading);
+  return loading;
 };
 
 /**

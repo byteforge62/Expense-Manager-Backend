@@ -73,7 +73,8 @@ Existing tests: `auth.flow`, `auth.rate-limit`, `refresh-token`, `user.authoriza
 | DELETE | `/api/categories/:id` | categoryService.deleteCategory | `findByIdAndDelete` | A | `idParamSchema` |
 
 Change: list is now projected, sorted and cached in-process with explicit
-invalidation on write. Cache never holds user financial data.
+invalidation on write. This cache holds category metadata only, never user
+financial data.
 
 ### Expenses
 
@@ -208,7 +209,7 @@ ownership data to stdout on every request.
 | Report totals | load all documents, reduce in JS | `$group` aggregation; itemised section bounded |
 | Dashboard totals | full-history scans per request | derived summaries (incremental), rebuilt nightly |
 | Budget utilization | computed nowhere | aggregation per budget with `(userID,categoryID,date)` index, snapshot stored |
-| Analytics | recomputed per request (overview) | event-driven dirty marker + coalesced scheduled refresh |
+| Analytics | recomputed per request (overview) | user-scoped 30 s cache invalidated by financial, budget and bill writes + dirty marker + coalesced scheduled refresh |
 | Mutation latency | write only | write + one outbox insert (needed for reliability) |
 
 ### Measured (same dataset, same machine, `scripts/benchmark-api.js`)
@@ -398,15 +399,28 @@ is wired, the app continues to work with its existing polling/fetch behaviour.
 
 ## 9. Caching
 
-In-process TTL cache only, for category metadata (60 s, invalidated on write).
-Everything else reads MongoDB directly.
+In-process TTL cache only (`src/infrastructure/memory-cache.js`, bounded to 500
+entries). Concurrent requests for the same key share one load.
+
+| Value | TTL | Invalidation |
+|---|---|---|
+| Category metadata | 60 s | on category write |
+| Notification preferences | 60 s | on preference write |
+| Market quotes / NAVs / search | 60 s / 6 h / 10 min | TTL only |
+| Financial-intelligence overview | 30 s (`FI_CACHE_TTL_MS`) | immediately on expense/income/recurring events, bill settlement, and budget/bill create/delete |
+
+The overview entry is user scoped (`fi:overview:<userId>:…`), derived and
+rebuildable: it caches the analysis, never the transactions behind it. Reports
+and summaries still query the authoritative collections. Financial writes
+invalidate through the outbox; budget and bill create/delete have no event, so
+those services drop the entry directly after the write. The TTL only bounds
+staleness for writes that bypass both paths.
 
 Why not Redis: the deployment is a single container; a network cache adds
 operational cost and a correctness risk (cross-instance invalidation) with no
-measured need. Financial summaries already removed the expensive repeated
-reads. If the service is scaled horizontally, replace
-`src/infrastructure/cache/memory-cache.js` internals with a shared cache; call
-sites do not change.
+measured need. If the service is scaled horizontally, replace
+`src/infrastructure/memory-cache.js` internals with a shared cache; call sites
+do not change.
 
 ---
 
@@ -462,6 +476,7 @@ Existing variables are unchanged. New (all optional, defaults in code):
 | `SUMMARY_RECONCILE_LOOKBACK_DAYS` | `2` | reconciliation window |
 | `SUMMARY_RECONCILE_MAX_USERS` | `200` | per-run user cap |
 | `INTELLIGENCE_REFRESH_BATCH` | `10` | users per refresh run |
+| `FI_CACHE_TTL_MS` | `30000` | derived overview cache TTL |
 | `SSE_HEARTBEAT_MS` / `SSE_MAX_CONNECTIONS` | `25000` / `5` | stream tuning |
 | `MONGO_SERVER_SELECTION_MS` | `10000` | Mongo connect timeout |
 

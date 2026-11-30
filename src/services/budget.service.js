@@ -2,6 +2,7 @@ const BudgetModel = require("../models/BudgetModel");
 const BudgetUtilizationModel = require("../models/BudgetUtilizationModel");
 const { NotFoundError, ForbiddenError } = require("../errors/AppError");
 const audit = require("../infrastructure/audit.service");
+const overviewCache = require("../modules/financial-intelligence/financial-intelligence.cache");
 const { executeListQuery, buildSort } = require("../utiles/list-query");
 
 const BUDGET_LIST_PROJECTION =
@@ -11,6 +12,10 @@ const CATEGORY_POPULATE = { path: "categoryID", select: "name type" };
 
 const addBudget = async (data, userId, context = {}) => {
   const budget = await BudgetModel.create({ ...data, userID: userId });
+
+  // The overview analysis is built from budget limits and periods, so a new
+  // budget must not wait for the cache TTL to appear in it.
+  overviewCache.invalidateUser(userId);
 
   audit.record({
     userID: userId,
@@ -63,6 +68,8 @@ const deleteBudget = async (budgetId, userId, context = {}) => {
 
   // Derived utilization for a removed budget is meaningless.
   await BudgetUtilizationModel.deleteMany({ budgetID: budget._id, userID: userId });
+
+  overviewCache.invalidateUser(userId);
 
   audit.record({
     userID: userId,

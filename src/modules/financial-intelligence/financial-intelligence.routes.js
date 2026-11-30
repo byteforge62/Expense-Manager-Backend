@@ -5,6 +5,7 @@ const validate = require("../../middleware/validate.middleware");
 const { asyncHandler, sendSuccess } = require("../../utiles/response");
 
 const service = require("./services/financial-intelligence.service");
+const overviewCache = require("./financial-intelligence.cache");
 const { overviewQuerySchema } = require("./financial-intelligence.validation");
 
 /**
@@ -15,11 +16,14 @@ const { overviewQuerySchema } = require("./financial-intelligence.validation");
  */
 
 const getOverview = asyncHandler(async (req, res) => {
-  const result = await service.generateFinancialIntelligence({
-    userId: req.user.id,
-    startDate: req.query.startDate,
-    endDate: req.query.endDate,
-  });
+  const result = await overviewCache.getOverview(
+    {
+      userId: req.user.id,
+      startDate: req.query.startDate,
+      endDate: req.query.endDate,
+    },
+    service.generateFinancialIntelligence,
+  );
 
   return sendSuccess(
     res,

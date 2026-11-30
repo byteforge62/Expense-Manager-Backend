@@ -5,6 +5,7 @@ const { NotFoundError, ForbiddenError, ConflictError } = require("../errors/AppE
 const events = require("../infrastructure/events/event-bus");
 const EVENTS = require("../infrastructure/events/event-names");
 const audit = require("../infrastructure/audit.service");
+const overviewCache = require("../modules/financial-intelligence/financial-intelligence.cache");
 const { executeListQuery, buildSort } = require("../utiles/list-query");
 
 /**
@@ -25,6 +26,11 @@ const addBill = async (data, userId, context = {}) => {
     ...data,
     userID: userId,
   });
+
+  // Pending bills are part of the overview analysis. Settlement invalidates
+  // through `bill.settled`; creation and deletion have no event, so drop the
+  // cached analysis here instead of leaving it stale until the TTL.
+  overviewCache.invalidateUser(userId);
 
   audit.record({
     userID: userId,
@@ -76,6 +82,8 @@ const deleteBill = async (billId, userId, context = {}) => {
       "You are not authorized to delete this bill",
     );
   }
+
+  overviewCache.invalidateUser(userId);
 
   audit.record({
     userID: userId,
