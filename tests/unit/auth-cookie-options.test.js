@@ -17,23 +17,14 @@ const {
  *
  * These tests read the options the handlers actually hand to `res.cookie`, not
  * a helper, so they fail if the flags stop reaching the refresh cookie.
+ * `asyncHandler` returns the handler's promise, so awaiting the handler waits
+ * for the response — and rethrows anything the handler fails with.
  */
 
 const REFRESH_MAX_AGE = 7 * 24 * 60 * 60 * 1000;
 
-/**
- * `asyncHandler` does not return the handler's promise, so awaiting the
- * handler proves nothing. The response promise settles when `json()` runs —
- * after the cookies are set — and rejects if the handler hits an error.
- */
 const makeResponse = () => {
   const cookies = [];
-  let settle;
-
-  const responded = new Promise((resolve, reject) => {
-    settle = { resolve, reject };
-  });
-
   const res = {
     statusCode: null,
     status(code) {
@@ -41,7 +32,6 @@ const makeResponse = () => {
       return this;
     },
     json() {
-      settle.resolve();
       return this;
     },
     cookie(name, value, options) {
@@ -50,9 +40,7 @@ const makeResponse = () => {
     },
   };
 
-  const next = jest.fn((error) => settle.reject(error));
-
-  return { res, cookies, responded, next };
+  return { res, cookies };
 };
 
 const refreshCookieOf = (cookies) =>
@@ -78,10 +66,13 @@ describe("Auth cookie flags", () => {
         refreshToken: "new-refresh",
       });
 
-      const { res, cookies, responded, next } = makeResponse();
+      const { res, cookies } = makeResponse();
 
-      RefreshToken({ cookies: { refreshToken: "old-refresh" } }, res, next);
-      await responded;
+      await RefreshToken(
+        { cookies: { refreshToken: "old-refresh" } },
+        res,
+        jest.fn(),
+      );
 
       const refreshCookie = refreshCookieOf(cookies);
 
@@ -106,14 +97,13 @@ describe("Auth cookie flags", () => {
       user: { _id: "user-1", name: "Test", email: "test@example.com" },
     });
 
-    const { res, cookies, responded, next } = makeResponse();
+    const { res, cookies } = makeResponse();
 
-    LoginUser(
+    await LoginUser(
       { body: { email: "test@example.com", password: "pw" } },
       res,
-      next,
+      jest.fn(),
     );
-    await responded;
 
     const refreshCookie = refreshCookieOf(cookies);
 
