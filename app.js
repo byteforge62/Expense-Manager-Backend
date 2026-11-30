@@ -34,19 +34,28 @@ const realtimeRoutes = require("./src/modules/realtime/realtime.routes");
 const summariesRoutes = require("./src/modules/summaries/summaries.routes");
 const investmentRoutes = require("./src/modules/investments/investment.routes");
 const errorHandler = require("./src/middleware/error.middleware");
+// Allowlist resolution lives in its own module so it can be unit tested
+// without booting Express; see src/config/corsOrigins.js.
+const resolveAllowedOrigins = require("./src/config/corsOrigins");
 const app = express();
 
-const allowedOrigins = [
-  "http://localhost:5173",
-  "http://localhost:5174",
-  "https://expense-manager-frontend-topaz.vercel.app",
-];
+const allowedOrigins = resolveAllowedOrigins();
 
 const corsOptions = {
   origin: allowedOrigins,
   credentials: true,
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+  // `Idempotency-Key` is a custom header on financial writes, so preflight
+  // must allow it explicitly rather than relying on a reflected default.
+  allowedHeaders: [
+    "Content-Type",
+    "Authorization",
+    "Idempotency-Key",
+    "X-Requested-With",
+  ],
   // Correlation and replay headers must be readable by the browser.
   exposedHeaders: ["X-Request-Id", "Idempotency-Replayed"],
+  maxAge: 86_400,
 };
 
 const standardLimitMessage = (message) => ({
@@ -112,9 +121,13 @@ const apiLimiter = rateLimit({
  * Trusting the proxy unconditionally lets anyone talking to the API directly
  * send their own `X-Forwarded-For` and get a fresh rate-limit bucket per
  * request — which would defeat the login and password-reset limiters. A
- * deployment behind a real proxy sets TRUST_PROXY to the number of hops.
+ * deployment behind a reverse proxy sets TRUST_PROXY to the number of hops;
+ * production defaults to one hop (Render's proxy) and TRUST_PROXY=0 opts out.
  */
-const trustProxyHops = Number(process.env.TRUST_PROXY);
+const trustProxyHops = Number(
+  process.env.TRUST_PROXY ??
+    (process.env.NODE_ENV === "production" ? 1 : 0),
+);
 app.set(
   "trust proxy",
   Number.isFinite(trustProxyHops) && trustProxyHops > 0 ? trustProxyHops : false,

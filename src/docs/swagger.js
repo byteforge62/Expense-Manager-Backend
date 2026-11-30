@@ -15,8 +15,12 @@ const options = {
 
     servers: [
       {
-        url: "http://localhost:3001",
-        description: "Development Server",
+        // Deployments set API_PUBLIC_URL; local development keeps the default.
+        url: (
+          process.env.API_PUBLIC_URL ||
+          `http://localhost:${process.env.PORT || 3001}`
+        ).replace(/\/+$/, ""),
+        description: "API Server",
       },
     ],
 
