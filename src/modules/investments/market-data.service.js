@@ -109,9 +109,6 @@ const stockQuote = async (symbol) => {
 
   const meta = result.meta;
   const price = round(meta.regularMarketPrice ?? meta.previousClose);
-  const previousClose = round(
-    meta.chartPreviousClose ?? meta.previousClose ?? price,
-  );
 
   if (!Number.isFinite(price)) {
     throw new Error("No market price for this symbol");

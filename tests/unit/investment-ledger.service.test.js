@@ -30,7 +30,7 @@ describe("Investment transaction ledger", () => {
     await cleanup();
     quoteSpy = jest
       .spyOn(market, "quote")
-      .mockResolvedValue({ price: 150, change: 2 });
+      .mockResolvedValue({ price: 150, change: 2, currency: "INR" });
   });
 
   afterEach(() => {

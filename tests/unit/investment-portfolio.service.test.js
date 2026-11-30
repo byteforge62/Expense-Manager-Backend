@@ -7,8 +7,12 @@ const service = require("../../src/modules/investments/investment.service");
 jest.setTimeout(30000);
 
 const QUOTES = {
-  "RELIANCE.NS": { price: 1387.9, change: 8.7 },
-  "118989": { price: 46.2, change: -0.4 },
+  "RELIANCE.NS": { price: 1387.9, change: 8.7, currency: "INR" },
+  "118989": { price: 46.2, change: -0.4, currency: "INR" },
+  // A provider answer for the same instrument style, priced in dollars.
+  "USDX.NS": { price: 200, change: 5, currency: "USD" },
+  "TCS.NS": { price: 3900, change: 10, currency: "INR" },
+  "HDFCBANK.BO": { price: 1600, change: 4, currency: "INR" },
 };
 
 /**
@@ -32,7 +36,7 @@ describe("Investment portfolio valuation", () => {
           throw new Error("upstream unavailable");
         }
 
-        return QUOTES[holding.symbol];
+        return QUOTES[String(holding.symbol).trim().toUpperCase()];
       });
   });
 
@@ -120,6 +124,7 @@ describe("Investment portfolio valuation", () => {
     expect(reliance.pnl).toBe(879);
     expect(reliance.pnlPercent).toBe(6.76);
     expect(reliance.priceUnavailable).toBe(false);
+    expect(reliance.priceUnavailableReason).toBeNull();
 
     const broken = bySymbol["BROKEN.NS"];
     expect(broken.invested).toBe(1000);
@@ -128,6 +133,9 @@ describe("Investment portfolio valuation", () => {
     expect(broken.pnl).toBeNull();
     expect(broken.pnlPercent).toBeNull();
     expect(broken.priceUnavailable).toBe(true);
+    // A supported listing with no answer is an upstream problem, not a symbol
+    // the user can correct.
+    expect(broken.priceUnavailableReason).toBe("NO_QUOTE");
 
     // The unpriced holding keeps its cost in `invested` but contributes
     // nothing to `currentValue`, `dayChange` or `allocation`.
@@ -156,6 +164,132 @@ describe("Investment portfolio valuation", () => {
     expect(allocation[0].share).toBe(75.03);
     expect(allocation[1].value).toBe(4620);
     expect(allocation[1].share).toBe(24.97);
+  });
+
+  test("treats a quote in another currency as unavailable", async () => {
+    await InvestmentModel.create({
+      userID: ownerID,
+      kind: "STOCK",
+      symbol: "USDX.NS",
+      name: "Dollar Denominated Listing",
+      units: 4,
+      avgCost: 250,
+    });
+
+    const portfolio = await service.getPortfolio(ownerID);
+    const [holding] = portfolio.holdings;
+
+    // The dollar price must not be multiplied by units and added to a rupee
+    // total: the holding is reported exactly like an unreachable quote.
+    expect(holding.quote).toBeNull();
+    expect(holding.currentValue).toBeNull();
+    expect(holding.pnl).toBeNull();
+    expect(holding.priceUnavailable).toBe(true);
+    expect(holding.priceUnavailableReason).toBe("NO_QUOTE");
+    expect(portfolio.allocation).toEqual([]);
+    expect(portfolio.totals).toMatchObject({
+      invested: 1000,
+      currentValue: 0,
+      dayChange: 0,
+      pricedHoldings: 0,
+      unpricedHoldings: 1,
+    });
+  });
+
+  test("still prices stored NSE and BSE holdings saved in another case", async () => {
+    await InvestmentModel.create([
+      {
+        userID: ownerID,
+        kind: "STOCK",
+        symbol: "tcs.ns",
+        name: "Tata Consultancy Services",
+        units: 2,
+        avgCost: 3000,
+      },
+      {
+        userID: ownerID,
+        kind: "STOCK",
+        symbol: "HDFCBANK.BO",
+        name: "HDFC Bank",
+        units: 5,
+        avgCost: 1500,
+      },
+    ]);
+
+    const portfolio = await service.getPortfolio(ownerID);
+
+    // The listing gate must accept what the market data layer accepts: a
+    // lower-case suffix saved before symbols were normalised is still Indian,
+    // and the BSE suffix is as valid as NSE.
+    expect(quoteSpy).toHaveBeenCalledTimes(2);
+    expect(portfolio.totals).toMatchObject({
+      currentValue: 15800,
+      pricedHoldings: 2,
+      unpricedHoldings: 0,
+    });
+  });
+
+  test("never prices a stored symbol outside the Indian listing contract", async () => {
+    await InvestmentModel.create({
+      userID: ownerID,
+      kind: "STOCK",
+      symbol: "AAPL",
+      name: "Saved Before Validation",
+      units: 2,
+      avgCost: 500,
+    });
+
+    const portfolio = await service.getPortfolio(ownerID);
+
+    expect(quoteSpy).not.toHaveBeenCalled();
+    expect(portfolio.holdings[0].priceUnavailable).toBe(true);
+    // The reason tells the user this is a stored-symbol problem they can fix,
+    // not a temporarily unreachable quote.
+    expect(portfolio.holdings[0].priceUnavailableReason).toBe("FOREIGN_SYMBOL");
+    expect(portfolio.holdings[0].currentValue).toBeNull();
+    expect(portfolio.totals).toMatchObject({
+      invested: 1000,
+      currentValue: 0,
+      pricedHoldings: 0,
+    });
+  });
+
+  test("prices a holding once its stored foreign symbol is corrected", async () => {
+    const holding = await InvestmentModel.create({
+      userID: ownerID,
+      kind: "STOCK",
+      symbol: "AAPL",
+      name: "Apple Inc.",
+      units: 2,
+      avgCost: 1000,
+    });
+
+    const before = await service.getPortfolio(ownerID);
+    expect(before.holdings[0].priceUnavailableReason).toBe("FOREIGN_SYMBOL");
+    expect(before.totals.currentValue).toBe(0);
+
+    await service.updateHolding(
+      holding._id,
+      { symbol: "RELIANCE.NS", name: "Reliance Industries" },
+      ownerID,
+    );
+
+    const after = await service.getPortfolio(ownerID);
+    expect(after.holdings[0]).toMatchObject({
+      symbol: "RELIANCE.NS",
+      name: "Reliance Industries",
+      priceUnavailable: false,
+      priceUnavailableReason: null,
+      currentValue: 2775.8,
+    });
+    // The rupee totals follow the corrected price; units and cost basis did not
+    // change, so the invested total is untouched.
+    expect(after.totals).toMatchObject({
+      invested: 2000,
+      currentValue: 2775.8,
+      pricedHoldings: 1,
+      unpricedHoldings: 0,
+    });
   });
 
   test("reports no profit percentage when the cost basis is zero", async () => {

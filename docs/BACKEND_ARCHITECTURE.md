@@ -391,7 +391,8 @@ is wired, the app continues to work with its existing polling/fetch behaviour.
 - Retention: `NOTIFICATION_RETENTION_DAYS` (default 90) plus per-notification
   `expiresAt`; purged by a scheduled job.
 - No email or push is sent: no provider is configured and no consent is
-  recorded. `mailer`/`nodemailer` exist as unused dependencies.
+  recorded. `nodemailer` is the only mail dependency, used by the password
+  reset and welcome mailer.
 
 ---
 
@@ -468,11 +469,9 @@ Existing variables are unchanged. New (all optional, defaults in code):
 
 ## 12. Dependencies
 
-**None added.** `node-cron` is still in `package.json` but the cron entry point
-was replaced by the scheduler (single scheduling system). `morgan` is no longer
-used (structured logger replaces it). Both could be removed from
-`package.json`; they were left in place to avoid touching the lockfile in this
-change.
+**None added.** `node-cron`, `morgan` and `mailer` were unused and have been
+removed; the scheduler (single scheduling system) and the structured logger
+replaced them.
 
 ---
 
@@ -554,10 +553,9 @@ the additive `requestId` field and `X-Request-Id` header.
 6. **Summary reads are eventually consistent** by up to the job interval for
    paths that do not go through events (for example, a direct database edit).
    Reconciliation converges them.
-7. **`node-cron` and `morgan` are unused dependencies** left in `package.json`.
-8. **No load test** beyond the single-process benchmark; horizontal scaling
+7. **No load test** beyond the single-process benchmark; horizontal scaling
    would need a shared cache and a review of SSE fan-out.
-9. **Purchase Intelligence and AI endpoints** were not re-architected; they were
+8. **Purchase Intelligence and AI endpoints** were not re-architected; they were
    audited but left functionally untouched (they already require explicit
    context/cash and are rate-limited).
 

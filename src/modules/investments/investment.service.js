@@ -5,6 +5,7 @@ const InvestmentTransactionModel = require("./models/InvestmentTransactionModel"
 const IncomeModel = require("../../models/IncomeModel");
 const ExpenseModel = require("../../models/ExpenseModel");
 const market = require("./market-data.service");
+const { isIndianListing } = require("./investment.validation");
 const { summarizeLedger, ledgerFor } = require("./investment-ledger");
 const audit = require("../../infrastructure/audit.service");
 const {
@@ -27,6 +28,17 @@ const round2 = (value) =>
   Math.round((Number(value) + Number.EPSILON) * 100) / 100;
 
 const OPENING_NOTE = "Opening balance";
+
+/**
+ * Every total, allocation share and formatter on the portfolio is in rupees, so
+ * only a quote the provider states is INR may be valued. Anything else — USD, a
+ * missing currency, a rejected request — is treated as no price at all: adding
+ * it would mix currencies with no conversion.
+ */
+const isRupeeQuote = (quote) =>
+  String(quote?.currency ?? "")
+    .trim()
+    .toUpperCase() === "INR";
 
 /**
  * A holding can be recorded without a full trade history. The first trade on
@@ -387,8 +399,17 @@ const getPortfolio = async (userId) => {
     tradesByHolding.get(key).push(transaction);
   }
 
+  // A holding saved before the listing contract existed may carry a foreign
+  // ticker. It is never sent upstream: it has no rupee price to report, so it
+  // shows as unavailable rather than costing a request or a currency mismatch.
+  const listingSupported = holdings.map((holding) =>
+    isIndianListing(holding.kind, holding.symbol),
+  );
+
   const quotes = await Promise.allSettled(
-    holdings.map((holding) => market.quote(holding)),
+    holdings.map((holding, index) =>
+      listingSupported[index] ? market.quote(holding) : null,
+    ),
   );
 
   let totalInvested = 0;
@@ -405,7 +426,19 @@ const getPortfolio = async (userId) => {
       tradesByHolding.get(String(holding._id)) || [],
     );
     const invested = round2(Number(holding.units) * Number(holding.avgCost));
-    const quote = result.status === "fulfilled" ? result.value : null;
+    // A rejected request leaves `value` undefined, which fails this check the
+    // same way a foreign currency does.
+    const quote = isRupeeQuote(result.value) ? result.value : null;
+    // Two different things make a price unavailable and only one of them can
+    // be fixed by the user: a stored symbol outside the Indian listing contract
+    // (never sent upstream) versus a supported listing whose quote the provider
+    // could not answer in rupees. The client uses this to say why and to offer
+    // a symbol correction in the first case.
+    const priceUnavailableReason = quote
+      ? null
+      : listingSupported[index]
+        ? "NO_QUOTE"
+        : "FOREIGN_SYMBOL";
     const currentValue = quote
       ? round2(Number(holding.units) * Number(quote.price))
       : null;
@@ -440,6 +473,7 @@ const getPortfolio = async (userId) => {
       pnl,
       pnlPercent,
       priceUnavailable: quote == null,
+      priceUnavailableReason,
       // Realized gain is already banked: it is not part of current value or of
       // the unrealized P&L above.
       realizedGain: ledger.realizedGain,
