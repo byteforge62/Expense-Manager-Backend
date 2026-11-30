@@ -1,34 +1,20 @@
 const SystemLog = require("../models/SystemlogModel");
+const { asyncHandler } = require("../utiles/response");
+const { sendSuccess } = require("../utiles/response");
 
 /**
- * --- SYSTEM LOG CONTROLLER ---
- * Keeps a paper trail of what's happening in the app for auditing and debugging.
+ * Lists audit log entries.
+ *
+ * Failures are forwarded to the global error middleware, so the response uses
+ * the same `{ success, message, requestId }` envelope as every other endpoint
+ * instead of a one-off `{ success: false, error }` body.
  */
+const getLogs = asyncHandler(async (req, res) => {
+  const logs = await SystemLog.find().sort({ createdAt: -1 }).lean();
 
-// Save a new event log to the database
-const createLog = async (req, res) => {
-  try {
-    const { user, action, description } = req.body;
-    const log = new SystemLog({ user, action, description });
-    await log.save();
-    res.status(201).json({ message: "Log entry created", log });
-  } catch (err) {
-    res.status(500).json({ error: "Failed to create log entry" });
-  }
-};
-
-// Retrieve all logs, newest ones first
-const getLogs = async (req, res) => {
-  try {
-    const logs = await SystemLog.find().sort({ createdAt: -1 });
-    res.json(logs);
-  } catch (err) {
-    res.status(500).json({ error: "Failed to fetch logs" });
-  }
-};
+  return sendSuccess(res, 200, "Logs fetched successfully", logs);
+});
 
 module.exports = {
-  createLog,
   getLogs,
 };
-

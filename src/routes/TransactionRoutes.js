@@ -1,42 +1,48 @@
 const routes = require("express").Router();
 const TransactionController = require("../Controllers/TransactionController");
-const authMiddleware = require("../middleware/authMiddleware");
+const { requireAuth, requireRole } = require("../middleware/auth.middleware");
+const validate = require("../middleware/validate.middleware");
+const idempotency = require("../middleware/idempotency.middleware");
+const { createTransactionSchema } = require("../validations/financial.validation");
+const { idParamSchema } = require("../validations/common.validation");
+const { transactionsListQuerySchema } = require("../validations/query.validation");
 
-// --- GENERAL TRANSACTIONS ---
-
-// Record any kind of money movement
 routes.post(
   "/transaction",
-  authMiddleware,
+  requireAuth,
+  validate({ body: createTransactionSchema }),
+  idempotency(),
   TransactionController.AddTransaction,
 );
 
-// Get a list of every transaction on the platform
 routes.get(
   "/transactions",
-  authMiddleware,
+  requireAuth,
+  requireRole("Admin"),
+  validate({ query: transactionsListQuerySchema }),
   TransactionController.GetAlltransaction,
 );
 
-// Find details for one specific transaction
 routes.get(
   "/transaction/:id",
-  authMiddleware,
+  requireAuth,
+  validate({ params: idParamSchema }),
   TransactionController.GettransactionbyID,
 );
 
-// Remove a transaction from history
 routes.delete(
   "/transaction/:id",
-  authMiddleware,
+  requireAuth,
+  validate({ params: idParamSchema }),
+  idempotency(),
   TransactionController.DeleteTransaction,
 );
 
-// Fetch the complete transaction history for a single user
 routes.get(
-  "/transactionsByUserId/:userId",
-  authMiddleware,
+  "/transactions/me",
+  requireAuth,
+  validate({ query: transactionsListQuerySchema }),
   TransactionController.TransactionByUserId,
 );
 
-module.exports = routes;
+module.exports = routes;

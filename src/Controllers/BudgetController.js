@@ -1,92 +1,92 @@
-const BudgetModel = require("../models/BudgetModel");
+const { asyncHandler } = require("../utiles/response");
+const BudgetService = require("../services/budget.service");
+const { sendSuccess } = require("../utiles/response");
 
-/**
- * --- BUDGET CONTROLLER ---
- * Helps users set and track their spending limits.
- */
+const AddBudget = asyncHandler(async (req, res) => {
+  const budget = await BudgetService.addBudget(req.body, req.user.id, {
+    requestId: req.id,
+  });
+  return sendSuccess(
+    res,
+    201,
+    "Budget added successfully",
+    budget,
+  );
+});
 
-// Save a new budget goal
-const AddBudget = async (req, res) => {
-  try {
-    const AddedBudget = await BudgetModel.create(req.body);
-    res.status(201).json({
-      message: "the budget is added successfully",
-      data: AddedBudget,
-    });
-  } catch (err) {
-    res.status(500).json({
-      message: err.message,
-    });
-  }
-};
+const GetAllbudget = asyncHandler(async (req, res) => {
+  const { items, meta } = await BudgetService.getAllBudget({
+    ...req.query,
+    requestId: req.id,
+  });
 
-// Fetch every budget defined in the system
-const GetAllbudget = async (req, res) => {
-  try {
-    const Allbudget = await BudgetModel.find().populate("categoryID");
-    res.status(200).json({
-      message: "the budgets fetched successfully",
-      data: Allbudget,
-    });
-  } catch (err) {
-    res.status(404).json({
-      message: err.message,
-    });
-  }
-};
+  return sendSuccess(
+    res,
+    200,
+    "Budgets fetched successfully",
+    items,
+    meta,
+  );
+});
 
-// Look up a specific budget by ID
-const GetBudgetbyID = async (req, res) => {
-  try {
-    const BudgetbyId = await BudgetModel.findById(req.params.id);
-    res.status(200).json({
-      message: "the budget found successfully",
-      data: BudgetbyId,
-    });
-  } catch (err) {
-    res.status(404).json({
-      message: err.message,
-    });
-  }
-};
+const GetBudgetbyID = asyncHandler(async (req, res) => {
+  const budget = await BudgetService.getBudgetById(
+    req.params.id,
+    req.user.id
+  );
 
-// Remove a budget from the database
-const DeleteBudget = async (req, res) => {
-  try {
-    await BudgetModel.findByIdAndDelete(req.params.id);
-    res.status(200).json({
-      message: "the budget removed successfully",
-    });
-  } catch (err) {
-    res.status(404).json({
-      message: err.message,
-    });
-  }
-};
+  return sendSuccess(
+    res,
+    200,
+    "Budget found successfully",
+    budget
+  );
+});
 
-// Get all the budget plans for a specific user
-const GetBudgetbyUserID = async (req, res) => {
-  try {
-    const BudgetbyUserID = await BudgetModel.find({
-      userID: req.params.userId,
-    }).populate("userID categoryID");
+const DeleteBudget = asyncHandler(async (req, res) => {
+  await BudgetService.deleteBudget(req.params.id, req.user.id, {
+    requestId: req.id,
+  });
 
-    if (BudgetbyUserID.length === 0) {
-      res.status(404).json({
-        message: "No Budget Found",
-      });
-    } else {
-      res.status(200).json({
-        message: "Budget Found Successfully",
-        data: BudgetbyUserID,
-      });
-    }
-  } catch (error) {
-    res.status(500).json({
-      message: error.message,
-    });
-  }
-};
+  return sendSuccess(
+    res,
+    200,
+    "Budget deleted successfully"
+  );
+});
+
+const GetBudgetbyUserID = asyncHandler(async (req, res) => {
+  const { items, meta } = await BudgetService.getBudgetByUserId(
+    req.user.id,
+    { ...req.query, requestId: req.id },
+  );
+
+  return sendSuccess(
+    res,
+    200,
+    "Budget found successfully",
+    items,
+    meta,
+  );
+});
+
+const GetBudgetUtilization = asyncHandler(async (req, res) => {
+  const utilization = await BudgetService.getBudgetUtilization(req.user.id, {
+    budgetId: req.query.budgetId,
+  });
+
+  return sendSuccess(
+    res,
+    200,
+    "Budget utilization fetched successfully",
+    utilization,
+    {
+      derived: true,
+      source: "budget_utilization",
+      requestId: req.id,
+    },
+  );
+});
 
 module.exports = {
   AddBudget,
@@ -94,5 +94,5 @@ module.exports = {
   GetBudgetbyID,
   DeleteBudget,
   GetBudgetbyUserID,
+  GetBudgetUtilization,
 };
-

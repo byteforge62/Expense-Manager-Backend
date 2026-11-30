@@ -5,7 +5,15 @@
   "scripts": {
     "test": "cross-env NODE_ENV=test jest --runInBand --detectOpenHandles",
     "test:coverage": "cross-env NODE_ENV=test jest --coverage --runInBand",
-    "start": "node server.js"
+    "start": "node server.js",
+    "start:e2e": "cross-env NODE_ENV=e2e node server.js",
+    "lint": "eslint .",
+    "bench": "node scripts/benchmark-api.js",
+    "store:fetch": "node scripts/fetch-store-orders.js",
+    "seed:demo": "node scripts/seed-demo-data.js",
+    "backfill": "node scripts/backfill-derived-data.js",
+    "indexes:ensure": "node scripts/backfill-derived-data.js --indexes-only",
+    "investments:symbols": "node scripts/normalize-investment-symbols.js"
   },
   "author": "",
   "license": "ISC",
@@ -13,26 +21,28 @@
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1061.0",
     "@google/generative-ai": "^0.24.1",
-    "axios": "^1.12.2",
     "bcrypt": "^5.1.1",
-    "cloudinary": "^1.41.3",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",
     "dotenv": "^17.2.1",
     "express": "^4.21.2",
+    "express-mongo-sanitize": "^2.2.0",
+    "express-rate-limit": "^8.5.2",
+    "helmet": "^8.2.0",
     "jsonwebtoken": "^9.0.2",
-    "mailer": "^0.6.7",
     "mongoose": "^8.10.1",
-    "moongoose": "^0.0.5",
     "multer": "^2.0.2",
-    "multer-storage-cloudinary": "^4.0.0",
-    "node-cron": "^4.2.1",
     "nodemailer": "^6.10.0",
-    "nodemon": "^3.1.9",
-    "pdfkit": "^0.18.0"
+    "pdfkit": "^0.18.0",
+    "swagger-jsdoc": "^6.3.0",
+    "swagger-ui-express": "^5.0.1",
+    "zod": "^4.4.3"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "cross-env": "^10.1.0",
+    "eslint": "^10.7.0",
+    "globals": "^17.7.0",
     "jest": "^30.2.0",
     "supertest": "^7.2.2"
   }

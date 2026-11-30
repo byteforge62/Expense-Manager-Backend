@@ -1,27 +1,25 @@
 const mongoose = require("mongoose");
 const Schema = mongoose.Schema;
 
-/**
- * --- SYSTEM LOG MODEL ---
- * Tracks events and actions within the application for auditing.
- */
-
 const SystemLogSchema = new Schema(
   {
     user: {
-      type: String, // The user involved in the action
+      type: Schema.Types.ObjectId,
+      ref: "users",
       required: true,
     },
     action: {
-      type: String, // e.g., "LOGIN", "CREATE_EXPENSE"
+      type: String,
       required: true,
+      trim: true,
     },
     description: {
-      type: String, // Extra details about what happened
+      type: String,
+      trim: true,
     },
-    timestamp: {
-      type: Date,
-      default: Date.now,
+    metadata: {
+      type: Schema.Types.Mixed,
+      default: {},
     },
   },
   {
@@ -29,5 +27,7 @@ const SystemLogSchema = new Schema(
   },
 );
 
-module.exports = mongoose.model("SystemLog", SystemLogSchema);
+SystemLogSchema.index({ createdAt: -1 });
+SystemLogSchema.index({ user: 1, createdAt: -1 });
 
+module.exports = mongoose.model("SystemLog", SystemLogSchema);

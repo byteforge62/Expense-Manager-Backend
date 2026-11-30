@@ -1,11 +1,6 @@
 const mongoose = require("mongoose");
 const Schema = mongoose.Schema;
 
-/**
- * --- BUDGET MODEL ---
- * Stores the spending limits set by users for specific categories.
- */
-
 const BudgetSchema = new Schema(
   {
     userID: {
@@ -19,6 +14,11 @@ const BudgetSchema = new Schema(
     amount: {
       type: Number, // The maximum amount the user wants to spend
     },
+    description: {
+      type: String,
+      trim: true,
+      maxlength: 500,
+    },
     start_date: {
       type: Date,
     },
@@ -31,4 +31,16 @@ const BudgetSchema = new Schema(
   },
 );
 
-module.exports = mongoose.model("budget", BudgetSchema);
+BudgetSchema.index({
+  userID: 1,
+  categoryID: 1
+});
+BudgetSchema.index({
+  userID: 1,
+  start_date: -1
+});
+
+// Budget monitor scans budgets whose period is still open.
+BudgetSchema.index({ end_date: 1 }, { name: "budget_end_date" });
+
+module.exports = mongoose.model("budget", BudgetSchema);

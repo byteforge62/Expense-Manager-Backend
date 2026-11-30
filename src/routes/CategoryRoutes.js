@@ -1,34 +1,39 @@
 const routes = require("express").Router();
+
 const CategoryController = require("../Controllers/CategoryController");
-const authMiddleware = require("../middleware/authMiddleware");
-const isAdmin = require("../middleware/isAdmin");
+const { requireAuth, requireRole } = require("../middleware/auth.middleware");
+const validate = require("../middleware/validate.middleware");
 
-// --- CATEGORY ENDPOINTS ---
+const { idParamSchema } = require("../validations/common.validation");
+const { createCategorySchema } = require("../validations/financial.validation");
 
-// Creating a category is an admin-only job
 routes.post(
-  "/category",
-  authMiddleware,
-  isAdmin,
-  CategoryController.AddCategory,
+  "/categories",
+  requireAuth,
+  requireRole("Admin"),
+  validate({ body: createCategorySchema }),
+  CategoryController.AddCategory
 );
 
-// Anyone logged in can see the categories
-routes.get("/categories", authMiddleware, CategoryController.GetAllCategory);
+routes.get(
+  "/categories",
+  requireAuth,
+  CategoryController.GetAllCategory
+);
 
-// Look up details for one category
 routes.get(
   "/category/:id",
-  authMiddleware,
-  CategoryController.GetCategorybyID,
+  requireAuth,
+  validate({ params: idParamSchema }),
+  CategoryController.GetCategorybyID
 );
 
-// Removing a category also requires admin privileges
 routes.delete(
-  "/category/:id",
-  authMiddleware,
-  isAdmin,
-  CategoryController.DeleteCategory,
+  "/categories/:id",
+  requireAuth,
+  requireRole("Admin"),
+  validate({ params: idParamSchema }),
+  CategoryController.DeleteCategory
 );
 
-module.exports = routes;
+module.exports = routes;

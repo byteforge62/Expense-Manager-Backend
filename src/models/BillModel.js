@@ -1,11 +1,6 @@
 const mongoose = require("mongoose");
 const Schema = mongoose.Schema;
 
-/**
- * --- BILL MODEL ---
- * Represets a utility bill or any recurring payment due.
- */
-
 const BillSchema = new Schema(
   {
     userID: {
@@ -14,8 +9,9 @@ const BillSchema = new Schema(
       required: true,
     },
     name: {
-      type: String, // e.g., "Electricity Bill"
+      type: String,
       required: true,
+      trim: true,
     },
     dueDate: {
       type: Date,
@@ -24,11 +20,21 @@ const BillSchema = new Schema(
     amount: {
       type: Number,
       required: true,
+      min: 0,
     },
     status: {
       type: String,
       enum: ["pending", "paid"],
       default: "pending",
+    },
+    settledExpenseId: {
+      type: Schema.Types.ObjectId,
+      ref: "expense",
+      default: undefined,
+    },
+    settledAt: {
+      type: Date,
+      default: undefined,
     },
   },
   {
@@ -36,4 +42,36 @@ const BillSchema = new Schema(
   },
 );
 
-module.exports = mongoose.model("bill", BillSchema);
+BillSchema.index({
+  userID: 1,
+  dueDate: 1,
+});
+
+BillSchema.index(
+  { userID: 1, status: 1, dueDate: 1 },
+  { name: "bill_user_status_due" },
+);
+
+// Cross-user reminder scans filter on status then a dueDate range.
+BillSchema.index(
+  { status: 1, dueDate: 1 },
+  { name: "bill_status_due" },
+);
+
+BillSchema.index({
+  userID: 1,
+  status: 1,
+});
+
+BillSchema.index(
+  { settledExpenseId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      settledExpenseId: { $type: "objectId" },
+    },
+    name: "unique_bill_settlement_expense",
+  },
+);
+
+module.exports = mongoose.model("bill", BillSchema);

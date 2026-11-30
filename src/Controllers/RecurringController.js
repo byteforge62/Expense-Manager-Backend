@@ -1,109 +1,78 @@
-const RecurringModel = require("../models/RecurringModel");
+const { asyncHandler } = require("../utiles/response");
+const RecurringService = require("../services/recurring.service");
+const { sendSuccess } = require("../utiles/response");
 
-/**
- * --- RECURRING CONTROLLER ---
- * Handles transactions that repeat, like monthly subscriptions or weekly bills.
- */
+const createRecurring = asyncHandler(async (req, res) => {
+  const recurring = await RecurringService.createRecurring(
+    req.body,
+    req.user.id,
+    { requestId: req.id },
+  );
 
-// Set up a new recurring transaction schedule
-const createRecurring = async (req, res) => {
-  try {
-    const recurring = await RecurringModel.create(req.body);
-    res.status(201).json({
-      message: "Recurring transaction created",
-      data: recurring,
-    });
-  } catch (err) {
-    res.status(500).json({
-      message: "Error creating recurring transaction",
-      error: err.message,
-    });
-  }
-};
+  return sendSuccess(res, 201, "Recurring transaction created", recurring);
+});
 
-// Fetch all recurring setups for a specific user
-const getRecurringByUser = async (req, res) => {
-  try {
-    const recurring = await RecurringModel.find({
-      userId: req.params.userId,
-    });
-    res.status(200).json({
-      data: recurring,
-    });
-  } catch (err) {
-    res.status(500).json({
-      message: "Error fetching recurring transactions",
-    });
-  }
-};
+const getRecurringByUser = asyncHandler(async (req, res) => {
+  const { items, meta } = await RecurringService.getRecurringByUser(
+    req.user.id,
+    { ...req.query, requestId: req.id },
+  );
 
-// Stop a recurring transaction permanently
-const deleteRecurring = async (req, res) => {
-  try {
-    await RecurringModel.findByIdAndDelete(req.params.id);
-    res.status(200).json({
-      message: "Recurring transaction deleted",
-    });
-  } catch (error) {
-    res.status(500).json({
-      message: `Error deleting recurring transaction, ${error}`,
-    });
-  }
-};
+  return sendSuccess(
+    res,
+    200,
+    "Recurring transactions fetched successfully",
+    items,
+    meta,
+  );
+});
 
-// Modify the details of an existing recurring transaction
-const updateRecurring = async (req, res) => {
-  try {
-    const updated = await RecurringModel.findByIdAndUpdate(
-      req.params.id,
-      req.body,
-      { new: true },
-    );
-    res.status(200).json({
-      message: "Recurring updated",
-      data: updated,
-    });
-  } catch (error) {
-    res.status(500).json({
-      message: "Error Updating recurring",
-    });
-  }
-};
+const deleteRecurring = asyncHandler(async (req, res) => {
+  await RecurringService.deleteRecurring(req.params.id, req.user.id, {
+    requestId: req.id,
+  });
 
-// Get the next few payments that are coming due soon
-const getUpcomingRecurring = async (req, res) => {
-  try {
-    const today = new Date();
-    const upcoming = await RecurringModel.find({
-      userId: req.params.userId,
-      nextDate: { $gte: today },
-    })
-      .sort({ nextDate: 1 })
-      .limit(5);
-    res.json({ data: upcoming });
-  } catch (error) {
-    res.status(500).json({
-      message: "Error fetching upcoming payments",
-    });
-  }
-};
+  return sendSuccess(
+    res,
+    200,
+    "Recurring transaction deleted"
+  );
+});
 
-// Quickly turn a recurring payment on or off
-const toggleRecurringStatus = async (req, res) => {
-  try {
-    const recurring = await RecurringModel.findById(req.params.id);
-    recurring.isActive = !recurring.isActive;
-    await recurring.save();
-    res.json({
-      message: "Recurring status updated",
-      data: recurring,
-    });
-  } catch (error) {
-    res.status(500).json({
-      message: "Error updating recurring status",
-    });
-  }
-};
+const updateRecurring = asyncHandler(async (req, res) => {
+  const recurring = await RecurringService.updateRecurring(
+    req.params.id,
+    req.body,
+    req.user.id,
+    { requestId: req.id },
+  );
+
+  return sendSuccess(res, 200, "Recurring updated successfully", recurring);
+});
+
+const getUpcomingRecurring = asyncHandler(async (req, res) => {
+  const upcoming = await RecurringService.getUpcomingRecurring(
+    req.user.id,
+    req.query.limit,
+  );
+
+  return sendSuccess(
+    res,
+    200,
+    "Upcoming recurring transactions fetched successfully",
+    upcoming,
+  );
+});
+
+const toggleRecurringStatus = asyncHandler(async (req, res) => {
+  const recurring = await RecurringService.toggleRecurringStatus(
+    req.params.id,
+    req.user.id,
+    { requestId: req.id },
+  );
+
+  return sendSuccess(res, 200, "Recurring status updated", recurring);
+});
 
 module.exports = {
   createRecurring,
@@ -113,4 +82,3 @@ module.exports = {
   getUpcomingRecurring,
   toggleRecurringStatus,
 };
-

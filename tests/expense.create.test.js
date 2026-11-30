@@ -1,5 +1,4 @@
 const request = require("supertest");
-const mongoose = require("mongoose");
 const app = require("../app");
 
 const Category = require("../src/models/CategoryModel"); // adjust name if different
@@ -7,7 +6,6 @@ const Category = require("../src/models/CategoryModel"); // adjust name if diffe
 jest.setTimeout(20000);
 
 describe("Create Expense Flow", () => {
-
   let token;
   let userId;
   let categoryId;
@@ -15,44 +13,37 @@ describe("Create Expense Flow", () => {
   const testUser = {
     name: "Expense Test User",
     email: `expense_${Date.now()}@mail.com`,
-    password: "Password123"
+    password: "Password123",
   };
 
   beforeAll(async () => {
     // Signup user
-    const signupRes = await request(app)
-      .post("/api/user")
-      .send(testUser);
-
+    const signupRes = await request(app).post("/api/user").send(testUser);
     userId = signupRes.body.user?._id || signupRes.body.data?._id;
 
     // Login
-    const loginRes = await request(app)
-      .post("/api/user/login")
-      .send({
-        email: testUser.email,
-        password: testUser.password
-      });
-
-    token = loginRes.body.token;
+    const loginRes = await request(app).post("/api/user/login").send({
+      email: testUser.email,
+      password: testUser.password,
+    });
+    token = loginRes.body.data.token;
 
     // Create category for expense
     const category = await Category.create({
       name: "Test Category",
-      type: "expense"
+      type: "expense",
     });
 
     categoryId = category._id;
   });
 
   test("Create expense with valid token", async () => {
-
     const expenseData = {
       userID: userId,
       categoryID: categoryId,
       amount: 500,
       date: new Date(),
-      description: "Test expense"
+      description: "Test expense",
     };
 
     const res = await request(app)
@@ -66,13 +57,8 @@ describe("Create Expense Flow", () => {
   });
 
   test("Create expense without token should fail", async () => {
-
-    const res = await request(app)
-      .post("/api/expense")
-      .send({ amount: 100 });
+    const res = await request(app).post("/api/expense").send({ amount: 100 });
 
     expect(res.statusCode).toBe(401);
   });
 });
-
-

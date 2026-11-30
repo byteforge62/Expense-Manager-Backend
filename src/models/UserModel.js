@@ -45,6 +45,60 @@ const UserSchema = new Schema(
     bio: {
       type: String,
     },
+
+    // --- NOTIFICATION PREFERENCES ---
+    // Additive, defaulted fields: existing users inherit the defaults with no
+    // migration. Missing values are also defaulted in the notification service.
+    notificationPreferences: {
+      inApp: {
+        type: Boolean,
+        default: true,
+      },
+      budgetAlerts: {
+        type: Boolean,
+        default: true,
+      },
+      billReminders: {
+        type: Boolean,
+        default: true,
+      },
+      recurringActivity: {
+        type: Boolean,
+        default: true,
+      },
+      anomalies: {
+        type: Boolean,
+        default: true,
+      },
+      recommendations: {
+        type: Boolean,
+        default: true,
+      },
+      email: {
+        type: Boolean,
+        default: true,
+      },
+      accountEmails: {
+        type: Boolean,
+        default: true,
+      },
+      minimumPriority: {
+        type: String,
+        enum: ["low", "medium", "high", "critical"],
+        default: "low",
+      },
+    },
+
+    // --- PURCHASE PREFERENCES ---
+    // Saved account-level choice. When `linkedStoresOnly` is true, the purchase
+    // log, its analytics and the dashboard only receive purchases imported from
+    // a linked store account. Manual entries stay stored, but are not returned.
+    purchasePreferences: {
+      linkedStoresOnly: {
+        type: Boolean,
+        default: false,
+      },
+    },
   },
   {
     timestamps: true,

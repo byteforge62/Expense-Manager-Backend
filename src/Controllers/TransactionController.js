@@ -1,85 +1,79 @@
-const TransactionModel = require("../models/TransactionModel");
+const { asyncHandler } = require("../utiles/response");
+const TransactionService = require("../services/transaction.service");
+const { sendSuccess } = require("../utiles/response");
 
-/**
- * --- TRANSACTION CONTROLLER ---
- * Broad handler for any kind of money movement in the system.
- */
+const AddTransaction = asyncHandler(async (req, res) => {
+  const transaction = await TransactionService.addTransaction(
+    req.body,
+    req.user.id,
+    { requestId: req.id },
+  );
 
-// Record a new transaction
-const AddTransaction = async (req, res) => {
-  try {
-    const AddeTransaction = await TransactionModel.create(req.body);
-    res.status(201).json({
-      message: "the Transaction is added successfully",
-      data: AddeTransaction,
-    });
-  } catch (err) {
-    res.status(500).json({
-      message: err.message,
-    });
-  }
-};
+  return sendSuccess(
+    res,
+    201,
+    "Transaction added successfully",
+    transaction
+  );
+});
 
-// Fetch every transaction recorded (admin use)
-const GetAlltransaction = async (req, res) => {
-  try {
-    const AllTransaction = await TransactionModel.find().populate("userID");
-    res.status(200).json({
-      message: "the Transactions fetched successfully",
-      data: AllTransaction,
-    });
-  } catch (err) {
-    res.status(404).json({
-      message: err.message,
-    });
-  }
-};
+const GetAlltransaction = asyncHandler(async (req, res) => {
+  const { items, meta } = await TransactionService.getAllTransaction({
+    ...req.query,
+    requestId: req.id,
+  });
 
-// Get details for one specific transaction
-const GettransactionbyID = async (req, res) => {
-  try {
-    const TransactionbyID = await TransactionModel.findById(req.params.id);
-    res.status(200).json({
-      message: "the transaction found successfully",
-      data: TransactionbyID,
-    });
-  } catch (err) {
-    res.status(404).json({
-      message: err.message,
-    });
-  }
-};
+  return sendSuccess(
+    res,
+    200,
+    "Transactions fetched successfully",
+    items,
+    meta
+  );
+});
 
-// Remove a transaction entry
-const DeleteTransaction = async (req, res) => {
-  try {
-    await TransactionModel.findByIdAndDelete(req.params.id);
-    res.status(200).json({
-      message: "the transaction deleted successfully",
-    });
-  } catch (err) {
-    res.status(404).json({
-      message: err.message,
-    });
-  }
-};
+const GettransactionbyID = asyncHandler(async (req, res) => {
+  const transaction = await TransactionService.getTransactionById(
+    req.params.id,
+    req.user.id
+  );
 
-// Get all the transactions for a specific user
-const TransactionByUserId = async (req, res) => {
-  try {
-    const Transactions = await TransactionModel.find({
-      userID: req.params.userId,
-    });
-    res.status(200).json({
-      message: "Transactions Fetched Successfully",
-      data: Transactions,
-    });
-  } catch (err) {
-    res.status(500).json({
-      message: err.message,
-    });
-  }
-};
+  return sendSuccess(
+    res,
+    200,
+    "Transaction found successfully",
+    transaction
+  );
+});
+
+const DeleteTransaction = asyncHandler(async (req, res) => {
+  await TransactionService.deleteTransaction(
+    req.params.id,
+    req.user.id,
+    { requestId: req.id },
+  );
+
+  return sendSuccess(
+    res,
+    200,
+    "Transaction deleted successfully"
+  );
+});
+
+const TransactionByUserId = asyncHandler(async (req, res) => {
+  const { items, meta } = await TransactionService.getTransactionByUserId(
+    req.user.id,
+    { ...req.query, requestId: req.id },
+  );
+
+  return sendSuccess(
+    res,
+    200,
+    "Transactions fetched successfully",
+    items,
+    meta
+  );
+});
 
 module.exports = {
   AddTransaction,
@@ -88,4 +82,3 @@ module.exports = {
   DeleteTransaction,
   TransactionByUserId,
 };
-

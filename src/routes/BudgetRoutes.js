@@ -1,26 +1,60 @@
 const routes = require("express").Router();
 const BudgetController = require("../Controllers/BudgetController");
-const authMiddleware = require("../middleware/authMiddleware");
+const { requireAuth, requireRole } = require("../middleware/auth.middleware");
+const validate = require("../middleware/validate.middleware");
+const idempotency = require("../middleware/idempotency.middleware");
+const { createBudgetSchema } = require("../validations/financial.validation");
+const { idParamSchema, objectIdSchema } = require("../validations/common.validation");
+const { budgetsListQuerySchema } = require("../validations/query.validation");
+const { z } = require("zod");
 
-// --- BUDGETING ENDPOINTS ---
+const utilizationQuerySchema = z.object({
+  budgetId: objectIdSchema.optional(),
+});
 
-// Set a new spending goal
-routes.post("/budget", authMiddleware, BudgetController.AddBudget);
+routes.post(
+  "/budget",
+  requireAuth,
+  validate({ body: createBudgetSchema }),
+  idempotency(),
+  BudgetController.AddBudget,
+);
 
-// List all budgets
-routes.get("/budgets", authMiddleware, BudgetController.GetAllbudget);
-
-// Get details for one specific budget
-routes.get("/budget/:id", authMiddleware, BudgetController.GetBudgetbyID);
-
-// Delete a budget plan
-routes.delete("/budget/:id", authMiddleware, BudgetController.DeleteBudget);
-
-// Get all budget goals assigned to a user
 routes.get(
-  "/budgetsbyUserID/:userId",
-  authMiddleware,
+  "/budgets",
+  requireAuth,
+  requireRole("Admin"),
+  validate({ query: budgetsListQuerySchema }),
+  BudgetController.GetAllbudget,
+);
+
+routes.get(
+  "/budgets/utilization",
+  requireAuth,
+  validate({ query: utilizationQuerySchema }),
+  BudgetController.GetBudgetUtilization,
+);
+
+routes.get(
+  "/budget/:id",
+  requireAuth,
+  validate({ params: idParamSchema }),
+  BudgetController.GetBudgetbyID,
+);
+
+routes.delete(
+  "/budget/:id",
+  requireAuth,
+  validate({ params: idParamSchema }),
+  idempotency(),
+  BudgetController.DeleteBudget,
+);
+
+routes.get(
+  "/budgets/me",
+  requireAuth,
+  validate({ query: budgetsListQuerySchema }),
   BudgetController.GetBudgetbyUserID,
 );
 
-module.exports = routes;
+module.exports = routes;

@@ -1,21 +1,70 @@
-const express = require("express");
-const router = express.Router();
+const router = require("express").Router();
+const { z } = require("zod");
+
 const Recurring = require("../Controllers/RecurringController");
+const { requireAuth } = require("../middleware/auth.middleware");
+const validate = require("../middleware/validate.middleware");
+const idempotency = require("../middleware/idempotency.middleware");
 
-// --- RECURRING TRANSACTIONS ---
+const { idParamSchema } = require("../validations/common.validation");
+const { recurringListQuerySchema } = require("../validations/query.validation");
 
-// Set up a new automated/recurring transaction
-router.post("/recurring", Recurring.createRecurring);
+const {
+  createRecurringSchema,
+  updateRecurringSchema,
+} = require("../validations/financial.validation");
 
-// Manage existing recurring transactions
-router.get("/recurring/:userId", Recurring.getRecurringByUser);
-router.put("/recurring/:id", Recurring.updateRecurring);
-router.delete("/recurring/:id", Recurring.deleteRecurring);
+const upcomingQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+});
 
-// Special features: upcoming list and on/off switch
-router.get("/recurring/upcoming/:userId", Recurring.getUpcomingRecurring);
-router.patch("/recurring/toggle/:id", Recurring.toggleRecurringStatus);
+router.post(
+  "/recurring",
+  requireAuth,
+  validate({ body: createRecurringSchema }),
+  idempotency(),
+  Recurring.createRecurring
+);
+
+router.get(
+  "/recurring/me",
+  requireAuth,
+  validate({ query: recurringListQuerySchema }),
+  Recurring.getRecurringByUser
+);
+
+router.put(
+  "/recurring/:id",
+  requireAuth,
+  validate({
+    params: idParamSchema,
+    body: updateRecurringSchema,
+  }),
+  idempotency(),
+  Recurring.updateRecurring
+);
+
+router.delete(
+  "/recurring/:id",
+  requireAuth,
+  validate({ params: idParamSchema }),
+  idempotency(),
+  Recurring.deleteRecurring
+);
+
+router.get(
+  "/recurring/upcoming",
+  requireAuth,
+  validate({ query: upcomingQuerySchema }),
+  Recurring.getUpcomingRecurring
+);
+
+router.patch(
+  "/recurring/toggle/:id",
+  requireAuth,
+  validate({ params: idParamSchema }),
+  idempotency(),
+  Recurring.toggleRecurringStatus
+);
 
 module.exports = router;
-
-

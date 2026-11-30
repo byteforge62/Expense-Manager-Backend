@@ -1,86 +1,91 @@
-const BillModel = require("../models/BillModel");
+const { asyncHandler } = require("../utiles/response");
+const BillService = require("../services/bill.service");
+const { sendSuccess } = require("../utiles/response");
 
-/**
- * --- BILL CONTROLLER ---
- * Manages utility bills and other payments.
- */
+const AddBill = asyncHandler(async (req, res) => {
+  const bill = await BillService.addBill(req.body, req.user.id, {
+    requestId: req.id,
+  });
 
-// Add a new bill to the system
-const AddBill = async (req, res) => {
-  try {
-    const AddedBill = await BillModel.create(req.body);
-    res.status(201).json({
-      message: "the bill added successfully",
-      data: AddedBill,
-    });
-  } catch (err) {
-    res.status(500).json({
-      message: err.message,
-    });
-  }
-};
+  return sendSuccess(
+    res,
+    201,
+    "Bill added successfully",
+    bill,
+  );
+});
 
-// Get every bill in the database
-const GetAllBills = async (req, res) => {
-  try {
-    const AllBills = await BillModel.find();
-    res.status(200).json({
-      message: "the bills fetched successfully",
-      data: AllBills,
-    });
-  } catch (err) {
-    res.status(404).json({
-      message: err.message,
-    });
-  }
-};
+const GetAllBills = asyncHandler(async (req, res) => {
+  const { items, meta } = await BillService.getAllBills({
+    ...req.query,
+    requestId: req.id,
+  });
 
-// Find a single bill using its ID
-const GetBillbyID = async (req, res) => {
-  try {
-    const BillbyId = await BillModel.findById(req.params.id);
-    res.status(200).json({
-      message: "the bill found successfully",
-      data: BillbyId,
-    });
-  } catch (err) {
-    res.status(404).json({
-      message: err.message,
-    });
-  }
-};
+  return sendSuccess(
+    res,
+    200,
+    "Bills fetched successfully",
+    items,
+    meta,
+  );
+});
 
-// Wipe a bill from the records
-const DeleteBill = async (req, res) => {
-  try {
-    await BillModel.findByIdAndDelete(req.params.id);
-    res.status(200).json({
-      message: "the bill removed successfully",
-    });
-  } catch (err) {
-    res.status(404).json({
-      message: err.message,
-    });
-  }
-};
+const GetBillbyID = asyncHandler(async (req, res) => {
+  const bill = await BillService.getBillById(
+    req.params.id,
+    req.user.id,
+  );
 
-// Pull all bills belonging to a specific user
-const GetBillbyUserID = async (req, res) => {
-  try {
-    const BillbyUserID = await BillModel.find({
-      userID: req.params.userId,
-    }).populate("userID");
+  return sendSuccess(
+    res,
+    200,
+    "Bill found successfully",
+    bill,
+  );
+});
 
-    res.status(200).json({
-      message: "Bill Found Successfully",
-      data: BillbyUserID,
-    });
-  } catch (error) {
-    res.status(500).json({
-      message: error.message,
-    });
-  }
-};
+const DeleteBill = asyncHandler(async (req, res) => {
+  await BillService.deleteBill(req.params.id, req.user.id, {
+    requestId: req.id,
+  });
+
+  return sendSuccess(
+    res,
+    200,
+    "Bill deleted successfully",
+  );
+});
+
+const GetBillbyUserID = asyncHandler(async (req, res) => {
+  const { items, meta } = await BillService.getBillByUserId(req.user.id, {
+    ...req.query,
+    requestId: req.id,
+  });
+
+  return sendSuccess(
+    res,
+    200,
+    "Bills found successfully",
+    items,
+    meta,
+  );
+});
+
+const SettleBill = asyncHandler(async (req, res) => {
+  const bill = await BillService.settleBill(
+    req.params.id,
+    req.body.expenseId,
+    req.user.id,
+    { requestId: req.id },
+  );
+
+  return sendSuccess(
+    res,
+    200,
+    "Bill settled and linked to expense successfully",
+    bill,
+  );
+});
 
 module.exports = {
   AddBill,
@@ -88,5 +93,5 @@ module.exports = {
   GetBillbyID,
   DeleteBill,
   GetBillbyUserID,
+  SettleBill,
 };
-

@@ -1,26 +1,48 @@
 const routes = require("express").Router();
 const IncomeController = require("../Controllers/IncomeController");
-const authMiddleware = require("../middleware/authMiddleware");
+const { requireAuth, requireRole } = require("../middleware/auth.middleware");
+const validate = require("../middleware/validate.middleware");
+const idempotency = require("../middleware/idempotency.middleware");
+const { createIncomeSchema } = require("../validations/financial.validation");
+const { idParamSchema } = require("../validations/common.validation");
+const { incomeListQuerySchema } = require("../validations/query.validation");
 
-// --- INCOME ENDPOINTS ---
+routes.post(
+  "/income",
+  requireAuth,
+  validate({ body: createIncomeSchema }),
+  idempotency(),
+  IncomeController.AddIncome,
+);
 
-// Record a new income entry
-routes.post("/income", authMiddleware, IncomeController.AddIncome);
-
-// Get a list of all income records
-routes.get("/incomes", authMiddleware, IncomeController.GetAllincome);
-
-// Remove a specific income entry
-routes.delete("/income/:id", authMiddleware, IncomeController.DeleteIncome);
-
-// Look up details for one income record
-routes.get("/income/:id", authMiddleware, IncomeController.GetIncomebyID);
-
-// Fetch all income records for a specific user
 routes.get(
-  "/incomesbyUserID/:userId",
-  authMiddleware,
+  "/incomes",
+  requireAuth,
+  requireRole("Admin"),
+  validate({ query: incomeListQuerySchema }),
+  IncomeController.GetAllincome,
+);
+
+routes.delete(
+  "/income/:id",
+  requireAuth,
+  validate({ params: idParamSchema }),
+  idempotency(),
+  IncomeController.DeleteIncome,
+);
+
+routes.get(
+  "/income/:id",
+  requireAuth,
+  validate({ params: idParamSchema }),
+  IncomeController.GetIncomebyID,
+);
+
+routes.get(
+  "/incomes/me",
+  requireAuth,
+  validate({ query: incomeListQuerySchema }),
   IncomeController.GetIncomebyUserID,
 );
 
-module.exports = routes;
+module.exports = routes;

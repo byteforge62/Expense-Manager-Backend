@@ -1,19 +1,24 @@
+
+require("dotenv").config({
+  path: ".env.e2e",
+  quiet: true,
+});
+
 const mongoose = require("mongoose");
-require("dotenv").config();
 
 beforeAll(async () => {
-  const mongoUri = process.env.MONGO_URI_TEST;
+  const mongoUri = process.env.MONGO_URI_E2E;
 
   if (!mongoUri) {
-    throw new Error("MONGO_URI_TEST not defined");
+    throw new Error("MONGO_URI_E2E not defined in .env.e2e");
   }
 
   await mongoose.connect(mongoUri);
-});
+}, 30000);
 
 afterAll(async () => {
   if (mongoose.connection.readyState !== 0) {
-    await mongoose.connection.db.dropDatabase();
-    await mongoose.connection.close();
+    await mongoose.connection.dropDatabase();
+    await mongoose.disconnect();
   }
 });
