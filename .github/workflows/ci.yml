@@ -9,6 +9,14 @@ on:
 permissions:
   contents: read
 
+# A superseded run used to keep testing in parallel, and because both runs shared
+# the Atlas test database each suite cleared the other run's users and tokens
+# mid-test (signup 201 then login 401, duplicate orders, reset tokens not
+# superseded). Cancel the older run for the same ref.
+concurrency:
+  group: backend-ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     name: Test
@@ -22,19 +30,39 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          # Matches the Node version used for local development. Jest 30 also
-          # supports 18.14+, but 18 is end-of-life and differs from local runs.
+          # Matches local development. Jest 30 also supports 18.14+, but 18 is
+          # end-of-life and differs from local runs.
           node-version: 22
           cache: npm
 
       - name: Install dependencies
         run: npm ci
 
-      # Tests use the MongoDB replica set started below instead of Atlas, so CI
-      # does not depend on a cluster IP allowlist (GitHub runners are not on
-      # the developer's allowlist, which made every suite time out connecting).
-      # The application uses transactions, which a standalone mongod rejects, so
-      # the container runs as a single-node replica set.
+      # Secrets are unavailable to pull requests from forks and an empty value
+      # is otherwise indistinguishable from a set one. Check the signing
+      # secrets before starting anything else.
+      - name: Validate signing secrets
+        env:
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          REFRESH_SECRET: ${{ secrets.REFRESH_SECRET }}
+        run: |
+          missing=""
+          for name in JWT_SECRET REFRESH_SECRET; do
+            if [ -z "${!name}" ]; then
+              missing="$missing $name"
+            fi
+          done
+
+          if [ -n "$missing" ]; then
+            echo "::error::Missing signing secrets:$missing. Set JWT_SECRET and REFRESH_SECRET under Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+
+      # Tests run against this container, not Atlas: GitHub runners are not on
+      # the cluster's IP allowlist, and a shared remote database lets concurrent
+      # workflow runs delete each other's data. The application uses
+      # transactions, which a standalone mongod rejects, so the container runs
+      # as a single-node replica set.
       - name: Start MongoDB replica set
         run: |
           docker run --detach --name mongo --publish 27017:27017 \
@@ -63,26 +91,6 @@ jobs:
           echo "::error::MongoDB replica set did not become primary."
           docker logs mongo
           exit 1
-
-      # Secrets are unavailable to pull requests from forks and an empty value
-      # is otherwise indistinguishable from a set one. Check the signing
-      # secrets before spending minutes running the suite.
-      - name: Validate signing secrets
-        env:
-          JWT_SECRET: ${{ secrets.JWT_SECRET }}
-          REFRESH_SECRET: ${{ secrets.REFRESH_SECRET }}
-        run: |
-          missing=""
-          for name in JWT_SECRET REFRESH_SECRET; do
-            if [ -z "${!name}" ]; then
-              missing="$missing $name"
-            fi
-          done
-
-          if [ -n "$missing" ]; then
-            echo "::error::Missing signing secrets:$missing. Set JWT_SECRET and REFRESH_SECRET under Settings -> Secrets and variables -> Actions."
-            exit 1
-          fi
 
       - name: Run tests with coverage
         env:
