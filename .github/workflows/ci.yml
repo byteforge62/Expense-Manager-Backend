@@ -6,46 +6,103 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
-  backend-ci-cd:
+  test:
+    name: Test
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     steps:
-      #  Checkout repository
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      #  Setup Node.js
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 18
+          # Matches the Node version used for local development. Jest 30 also
+          # supports 18.14+, but 18 is end-of-life and differs from local runs.
+          node-version: 22
+          cache: npm
 
-      # Install dependencies
       - name: Install dependencies
-        run:
-          npm install
+        run: npm ci
 
-          # Run tests with coverage
-      - name: Run tests with coverage
-        run: npm run test:coverage
+      # Secrets are unavailable to pull requests from forks and an empty value
+      # is otherwise indistinguishable from a set one. Check the exact names
+      # the test setup reads before spending ten minutes running the suite.
+      - name: Validate test secrets
         env:
           MONGO_URI_E2E: ${{ secrets.MONGO_URI_TEST }}
           JWT_SECRET: ${{ secrets.JWT_SECRET }}
           REFRESH_SECRET: ${{ secrets.REFRESH_SECRET }}
+        run: |
+          missing=""
+          for name in MONGO_URI_E2E JWT_SECRET REFRESH_SECRET; do
+            if [ -z "${!name}" ]; then
+              missing="$missing $name"
+            fi
+          done
 
-      #  Upload coverage report
+          if [ -n "$missing" ]; then
+            echo "::error::Missing test credentials:$missing. Set the repository secrets MONGO_URI_TEST, JWT_SECRET and REFRESH_SECRET under Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+
+          case "$MONGO_URI_E2E" in
+            mongodb://*|mongodb+srv://*) ;;
+            *)
+              echo "::error::MONGO_URI_TEST is not a mongodb:// or mongodb+srv:// URI."
+              exit 1
+              ;;
+          esac
+
+      - name: Run tests with coverage
+        env:
+          MONGO_URI_E2E: ${{ secrets.MONGO_URI_TEST }}
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          REFRESH_SECRET: ${{ secrets.REFRESH_SECRET }}
+        shell: bash
+        run: |
+          # tee keeps the full Jest output for the failure artifact; pipefail
+          # makes the step fail when Jest fails.
+          set -o pipefail
+          npm run test:coverage 2>&1 | tee test-output.log
+
       - name: Upload coverage report
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: coverage-report
           path: coverage
+          if-no-files-found: ignore
 
-      #  Build project (if backend has one)
-      - name: Build project
-        run: npm run build --if-present
+      - name: Upload test output
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-test-output
+          path: test-output.log
+          if-no-files-found: ignore
 
-      #  Deploy to Render (ONLY on push to main)
-      - name: Deploy to Render
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: curl -X POST ${{ secrets.RENDER_DEPLOY_HOOK }}
+  deploy:
+    name: Deploy to Render
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      # Runs only after the test job succeeds, so a red build cannot deploy.
+      - name: Trigger Render deploy
+        env:
+          RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+        run: |
+          if [ -z "$RENDER_DEPLOY_HOOK" ]; then
+            echo "::error::RENDER_DEPLOY_HOOK secret is not set; nothing was deployed."
+            exit 1
+          fi
+
+          curl --fail --silent --show-error --request POST "$RENDER_DEPLOY_HOOK"
