@@ -2,9 +2,9 @@ name: Backend CI/CD
 
 on:
   push:
-    branches: [ main, ci-setup ]
+    branches: [main, ci-setup]
   pull_request:
-    branches: [ main ]
+    branches: [main]
 
 jobs:
   backend-ci-cd:
@@ -23,14 +23,16 @@ jobs:
 
       # Install dependencies
       - name: Install dependencies
-        run: npm install
+        run:
+          npm install
 
-      # Run tests with coverage
+          # Run tests with coverage
       - name: Run tests with coverage
         run: npm run test:coverage
         env:
-          MONGO_URI_TEST: ${{ secrets.MONGO_URI_TEST }}
+          MONGO_URI_E2E: ${{ secrets.MONGO_URI_TEST }}
           JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          REFRESH_SECRET: ${{ secrets.REFRESH_SECRET }}
 
       #  Upload coverage report
       - name: Upload coverage report
