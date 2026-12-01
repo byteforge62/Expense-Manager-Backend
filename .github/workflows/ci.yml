@@ -30,38 +30,63 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # Tests use the MongoDB replica set started below instead of Atlas, so CI
+      # does not depend on a cluster IP allowlist (GitHub runners are not on
+      # the developer's allowlist, which made every suite time out connecting).
+      # The application uses transactions, which a standalone mongod rejects, so
+      # the container runs as a single-node replica set.
+      - name: Start MongoDB replica set
+        run: |
+          docker run --detach --name mongo --publish 27017:27017 \
+            mongo:7 --replSet rs0 --bind_ip_all
+
+          for attempt in $(seq 1 30); do
+            if docker exec mongo mongosh --quiet \
+              --eval 'db.runCommand({ ping: 1 }).ok' 2>/dev/null | grep -q 1; then
+              break
+            fi
+            sleep 2
+          done
+
+          docker exec mongo mongosh --quiet \
+            --eval 'rs.initiate({ _id: "rs0", members: [{ _id: 0, host: "127.0.0.1:27017" }] })'
+
+          for attempt in $(seq 1 30); do
+            if docker exec mongo mongosh --quiet \
+              --eval 'db.hello().isWritablePrimary' 2>/dev/null | grep -q true; then
+              echo "MongoDB replica set is primary."
+              exit 0
+            fi
+            sleep 2
+          done
+
+          echo "::error::MongoDB replica set did not become primary."
+          docker logs mongo
+          exit 1
+
       # Secrets are unavailable to pull requests from forks and an empty value
-      # is otherwise indistinguishable from a set one. Check the exact names
-      # the test setup reads before spending ten minutes running the suite.
-      - name: Validate test secrets
+      # is otherwise indistinguishable from a set one. Check the signing
+      # secrets before spending minutes running the suite.
+      - name: Validate signing secrets
         env:
-          MONGO_URI_E2E: ${{ secrets.MONGO_URI_TEST }}
           JWT_SECRET: ${{ secrets.JWT_SECRET }}
           REFRESH_SECRET: ${{ secrets.REFRESH_SECRET }}
         run: |
           missing=""
-          for name in MONGO_URI_E2E JWT_SECRET REFRESH_SECRET; do
+          for name in JWT_SECRET REFRESH_SECRET; do
             if [ -z "${!name}" ]; then
               missing="$missing $name"
             fi
           done
 
           if [ -n "$missing" ]; then
-            echo "::error::Missing test credentials:$missing. Set the repository secrets MONGO_URI_TEST, JWT_SECRET and REFRESH_SECRET under Settings -> Secrets and variables -> Actions."
+            echo "::error::Missing signing secrets:$missing. Set JWT_SECRET and REFRESH_SECRET under Settings -> Secrets and variables -> Actions."
             exit 1
           fi
 
-          case "$MONGO_URI_E2E" in
-            mongodb://*|mongodb+srv://*) ;;
-            *)
-              echo "::error::MONGO_URI_TEST is not a mongodb:// or mongodb+srv:// URI."
-              exit 1
-              ;;
-          esac
-
       - name: Run tests with coverage
         env:
-          MONGO_URI_E2E: ${{ secrets.MONGO_URI_TEST }}
+          MONGO_URI_E2E: mongodb://127.0.0.1:27017/fintrack_test?replicaSet=rs0&directConnection=true
           JWT_SECRET: ${{ secrets.JWT_SECRET }}
           REFRESH_SECRET: ${{ secrets.REFRESH_SECRET }}
         shell: bash
