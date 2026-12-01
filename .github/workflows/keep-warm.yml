@@ -1,0 +1,71 @@
+# Keeps the Render backend from spinning down.
+#
+# Render's free instances sleep after 15 minutes without traffic, and waking
+# takes 30-60 seconds — longer than the 25 seconds Vercel's Edge proxy allows
+# before it must start responding. A request every 10 minutes keeps the service
+# awake, with enough headroom for the scheduler's normal delay.
+#
+# GitHub runs scheduled workflows on a best-effort basis (a run can start a few
+# minutes late) and disables the schedule after 60 days without repository
+# activity; re-enable it from the Actions tab if that happens.
+#
+# The URL can be overridden with a repository variable named BACKEND_URL
+# (Settings -> Secrets and variables -> Actions -> Variables).
+
+name: Keep backend warm
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: keep-backend-warm
+  cancel-in-progress: false
+
+jobs:
+  ping:
+    name: Ping /health
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Wake the backend and check health
+        env:
+          BACKEND_URL: ${{ vars.BACKEND_URL || 'https://expense-manager-backend-cxbo.onrender.com' }}
+        run: |
+          set -euo pipefail
+
+          url="${BACKEND_URL%/}/health"
+          echo "Pinging $url"
+
+          # A cold start can take up to a minute, so each attempt allows 120s.
+          # Three attempts cover a slow boot without exceeding the job timeout.
+          for attempt in 1 2 3; do
+            code="$(curl \
+              --silent \
+              --show-error \
+              --location \
+              --max-time 120 \
+              --output /tmp/health.json \
+              --write-out "%{http_code}" \
+              "$url" || true)"
+
+            echo "Attempt ${attempt}: HTTP ${code}"
+            cat /tmp/health.json 2>/dev/null || true
+            echo
+
+            if [ "$code" = "200" ] && grep -q '"status":"ok"' /tmp/health.json; then
+              echo "Backend is awake."
+              exit 0
+            fi
+
+            if [ "$attempt" -lt 3 ]; then
+              sleep 20
+            fi
+          done
+
+          echo "::error::Backend /health did not return 200 with status ok."
+          exit 1
