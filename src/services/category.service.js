@@ -55,6 +55,37 @@ const getCategoryById = async (id) => {
   return category;
 };
 
+const updateCategory = async (id, data) => {
+  const category = await CategoryModel.findById(id);
+
+  if (!category) {
+    throw new NotFoundError("Category not found");
+  }
+
+  if (data.name !== undefined || data.type !== undefined) {
+    const nextName = data.name !== undefined ? data.name : category.name;
+    const nextType = data.type !== undefined ? data.type : category.type;
+
+    const existing = await CategoryModel.findOne({
+      _id: { $ne: category._id },
+      name: nextName,
+      type: nextType,
+    }).lean();
+
+    if (existing) {
+      throw new ConflictError("Category already exists");
+    }
+  }
+
+  if (data.name !== undefined) category.name = data.name;
+  if (data.type !== undefined) category.type = data.type;
+
+  await category.save();
+  cache.del(CATEGORY_CACHE_KEY);
+
+  return category.toObject();
+};
+
 const deleteCategory = async (id) => {
   const category = await CategoryModel.findByIdAndDelete(id);
 
@@ -71,6 +102,7 @@ module.exports = {
   addCategory,
   getAllCategory,
   getCategoryById,
+  updateCategory,
   deleteCategory,
   invalidateCache,
 };

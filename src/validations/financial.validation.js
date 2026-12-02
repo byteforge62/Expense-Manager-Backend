@@ -173,6 +173,21 @@ const createCategorySchema = z
   })
   .strict();
 
+const updateCategorySchema = z
+  .object({
+    name: z
+      .string()
+      .trim()
+      .min(1, "Category name is required")
+      .max(100, "Category name cannot exceed 100 characters")
+      .optional(),
+    type: z.enum(["income", "expense"]).optional(),
+  })
+  .strict()
+  .refine((data) => Object.keys(data).length > 0, {
+    message: "At least one field must be provided",
+  });
+
 module.exports = {
   createExpenseSchema,
   updateExpenseSchema,
@@ -184,4 +199,5 @@ module.exports = {
   createRecurringSchema,
   updateRecurringSchema,
   createCategorySchema,
+  updateCategorySchema,
 };

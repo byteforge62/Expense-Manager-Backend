@@ -113,4 +113,54 @@ routes.post(
   UserController.UploadProfilePic
 );
 
+const asyncHandler = require("../utiles/response").asyncHandler;
+const sendSuccess = require("../utiles/response").sendSuccess;
+const UserModel = require("../models/UserModel");
+const IncomeModel = require("../models/IncomeModel");
+const ExpenseModel = require("../models/ExpenseModel");
+
+routes.get(
+  "/adminreport",
+  requireAuth,
+  requireRole("Admin"),
+  asyncHandler(async (req, res) => {
+    const [totalUsers, activeUsers, incomeAgg, expenseAgg] = await Promise.all([
+      UserModel.countDocuments(),
+      UserModel.countDocuments({ is_active: { $ne: false } }),
+      IncomeModel.aggregate([{ $group: { _id: null, total: { $sum: "$amount" } } }]),
+      ExpenseModel.aggregate([{ $group: { _id: null, total: { $sum: "$amount" } } }]),
+    ]);
+
+    const totalIncome = incomeAgg?.[0]?.total || 0;
+    const totalExpense = expenseAgg?.[0]?.total || 0;
+
+    let mostActiveUser = "N/A";
+    try {
+      const counts = await ExpenseModel.aggregate([
+        { $group: { _id: "$userID", count: { $sum: 1 } } },
+        { $sort: { count: -1 } },
+        { $limit: 1 },
+      ]);
+      if (counts.length && counts[0]._id) {
+        const user = await UserModel.findById(counts[0]._id)
+          .select("name")
+          .lean();
+        if (user?.name) mostActiveUser = user.name;
+      }
+    } catch {
+      mostActiveUser = "N/A";
+    }
+
+    return sendSuccess(res, 200, "Admin report fetched successfully", {
+      totalUsers,
+      activeUsers,
+      deactivatedUsers: totalUsers - activeUsers,
+      totalIncome,
+      totalExpense,
+      mostActiveUser,
+      categoryDistribution: [],
+    });
+  }),
+);
+
 module.exports = routes;

@@ -24,6 +24,12 @@ const GetCategorybyID = asyncHandler(async (req, res) => {
   );
 });
 
+const UpdateCategory = asyncHandler(async (req, res) => {
+  const category = await CategoryService.updateCategory(req.params.id, req.body);
+
+  return sendSuccess(res, 200, "Category updated successfully", category);
+});
+
 const DeleteCategory = asyncHandler(async (req, res) => {
   await CategoryService.deleteCategory(req.params.id);
 
@@ -37,5 +43,6 @@ module.exports = {
   AddCategory,
   GetAllCategory,
   GetCategorybyID,
+  UpdateCategory,
   DeleteCategory,
 };
