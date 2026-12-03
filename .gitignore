@@ -135,3 +135,6 @@ dist
 
 # Local Chrome profile + fixtures used by scripts/fetch-store-orders.js
 .store-sync/
++
++# Locally generated production demo credentials (never commit)
++.demo-credentials/

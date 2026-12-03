@@ -12,6 +12,7 @@
     "bench": "node scripts/benchmark-api.js",
     "store:fetch": "node scripts/fetch-store-orders.js",
     "seed:demo": "node scripts/seed-demo-data.js",
+    "seed:production-demo": "node scripts/seed-production-demo.js",
     "backfill": "node scripts/backfill-derived-data.js",
     "indexes:ensure": "node scripts/backfill-derived-data.js --indexes-only",
     "investments:symbols": "node scripts/normalize-investment-symbols.js"
@@ -35,6 +36,7 @@
     "multer": "^2.0.2",
     "nodemailer": "^6.10.0",
     "pdfkit": "^0.18.0",
+    "redis": "^4.7.1",
     "swagger-jsdoc": "^6.3.0",
     "swagger-ui-express": "^5.0.1",
     "zod": "^4.4.3"

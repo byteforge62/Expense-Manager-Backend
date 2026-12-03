@@ -1,4 +1,5 @@
 const summaries = require("./summaries.service");
+const summariesCache = require("./summaries.cache");
 const { runOnce } = require("../../infrastructure/events/idempotent");
 const events = require("../../infrastructure/events/event-bus");
 const EVENTS = require("../../infrastructure/events/event-names");
@@ -139,6 +140,8 @@ const handleRecurringProcessed = async (payload, context) => {
 };
 
 const register = () => {
+  summariesCache.register();
+
   events.register(EVENTS.EXPENSE_CREATED, handleExpenseCreated, { id: `${CONSUMER}:expense.created` });
   events.register(EVENTS.EXPENSE_DELETED, handleExpenseDeleted, { id: `${CONSUMER}:expense.deleted` });
   events.register(EVENTS.EXPENSE_UPDATED, handleExpenseUpdated, { id: `${CONSUMER}:expense.updated` });

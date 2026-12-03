@@ -4,7 +4,7 @@ const Scheduler = require("./jobs/scheduler");
 const { buildJobDefinitions, JOBS_ENABLED } = require("./jobs/job-definitions");
 const { getInstanceId } = require("./jobs/job-runner");
 const realtime = require("../modules/realtime/realtime.service");
-const cache = require("./memory-cache");
+const cache = require("./cache");
 const logger = require("./logger");
 
 /**
@@ -50,7 +50,7 @@ const stopInfrastructure = async () => {
   }
 
   realtime.closeAll();
-  cache.clear();
+  await cache.close();
 
   started = false;
   logger.info("infrastructure.stopped");

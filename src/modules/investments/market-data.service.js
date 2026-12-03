@@ -1,4 +1,5 @@
 const logger = require("../../infrastructure/logger");
+const sharedCache = require("../../infrastructure/cache");
 
 /**
  * Public market data.
@@ -16,10 +17,6 @@ const QUOTE_TTL_MS = 60 * 1000;
 const NAV_TTL_MS = 6 * 60 * 60 * 1000;
 const SEARCH_TTL_MS = 10 * 60 * 1000;
 const REQUEST_TIMEOUT_MS = 8000;
-const MAX_CACHE_ENTRIES = 500;
-
-const cache = new Map();
-const inFlight = new Map();
 
 const fetchJson = async (url) => {
   const controller = new AbortController();
@@ -46,38 +43,13 @@ const fetchJson = async (url) => {
   }
 };
 
-const pruneCache = () => {
-  if (cache.size <= MAX_CACHE_ENTRIES) return;
-
-  const now = Date.now();
-
-  for (const [key, entry] of cache) {
-    if (entry.expiresAt <= now) cache.delete(key);
-  }
-
-  // Still oversized: drop the oldest inserted entries.
-  while (cache.size > MAX_CACHE_ENTRIES) {
-    cache.delete(cache.keys().next().value);
-  }
-};
-
-const cached = (key, ttlMs, loader) => {
-  const hit = cache.get(key);
-
-  if (hit && hit.expiresAt > Date.now()) return Promise.resolve(hit.value);
-  if (inFlight.has(key)) return inFlight.get(key);
-
-  const promise = loader()
-    .then((value) => {
-      cache.set(key, { expiresAt: Date.now() + ttlMs, value });
-      pruneCache();
-      return value;
-    })
-    .finally(() => inFlight.delete(key));
-
-  inFlight.set(key, promise);
-  return promise;
-};
+/**
+ * Quotes and NAVs are cached through the shared layer rather than a private
+ * Map, so a second server instance reuses the first instance's upstream result
+ * (stored in Redis) instead of issuing the same Yahoo/MFAPI request again.
+ */
+const cached = (key, ttlMs, loader) =>
+  sharedCache.getOrSet(`market:${key}`, ttlMs, loader);
 
 const round = (value, digits = 2) => {
   const number = Number(value);
@@ -300,6 +272,6 @@ module.exports = {
   searchAssets,
   stockQuote,
   fundQuote,
-  __cache: cache,
+  __cache: { clear: () => sharedCache.clear() },
   fundCacheKey,
 };

@@ -1,7 +1,7 @@
 const NotificationModel = require("../../models/NotificationModel");
 const UserModel = require("../../models/UserModel");
 const { NotFoundError } = require("../../errors/AppError");
-const cache = require("../../infrastructure/memory-cache");
+const cache = require("../../infrastructure/cache");
 const logger = require("../../infrastructure/logger");
 const events = require("../../infrastructure/events/event-bus");
 const EVENTS = require("../../infrastructure/events/event-names");
@@ -51,22 +51,18 @@ const normalizePreferences = (raw = {}) => ({
   ...(raw || {}),
 });
 
-const getPreferences = async (userID) => {
-  const cacheKey = `${PREF_CACHE_PREFIX}${userID}`;
-  const cached = cache.get(cacheKey);
+const getPreferences = async (userID) =>
+  cache.getOrSet(
+    `${PREF_CACHE_PREFIX}${userID}`,
+    PREFERENCES_CACHE_TTL_MS,
+    async () => {
+      const user = await UserModel.findById(userID)
+        .select("notificationPreferences")
+        .lean();
 
-  if (cached) {
-    return cached;
-  }
-
-  const user = await UserModel.findById(userID)
-    .select("notificationPreferences")
-    .lean();
-  const preferences = normalizePreferences(user?.notificationPreferences);
-
-  cache.set(cacheKey, preferences, PREFERENCES_CACHE_TTL_MS);
-  return preferences;
-};
+      return normalizePreferences(user?.notificationPreferences);
+    },
+  );
 
 const updatePreferences = async (userID, patch) => {
   const user = await UserModel.findById(userID).select("notificationPreferences");
@@ -81,7 +77,7 @@ const updatePreferences = async (userID, patch) => {
   user.notificationPreferences = next;
   await user.save();
 
-  cache.del(`${PREF_CACHE_PREFIX}${userID}`);
+  await cache.del(`${PREF_CACHE_PREFIX}${userID}`);
 
   return next;
 };

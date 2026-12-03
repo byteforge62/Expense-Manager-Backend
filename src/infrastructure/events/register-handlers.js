@@ -3,6 +3,9 @@ const notificationHandlers = require("../../modules/notifications/notification.h
 const realtimeService = require("../../modules/realtime/realtime.service");
 const analyticsHandlers = require("../../modules/automation/analytics.handlers");
 const intelligenceCache = require("../../modules/financial-intelligence/financial-intelligence.cache");
+const forecastCache = require("../../modules/financial-forecasting/financial-forecast.cache");
+const aiCache = require("../../services/ai.cache");
+const reportCache = require("../../services/report.cache");
 const logger = require("../logger");
 
 let registered = false;
@@ -22,6 +25,9 @@ const registerHandlers = () => {
   notificationHandlers.register();
   analyticsHandlers.register();
   intelligenceCache.register();
+  forecastCache.register();
+  aiCache.register();
+  reportCache.register();
   realtimeService.register();
 
   registered = true;

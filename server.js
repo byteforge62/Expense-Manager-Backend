@@ -15,6 +15,7 @@ const {
   startInfrastructure,
   stopInfrastructure,
 } = require("./src/infrastructure/bootstrap");
+const cache = require("./src/infrastructure/cache");
 const {
   seedDemoWorkspaceOnStartup,
 } = require("./src/services/demo-data.service");
@@ -60,7 +61,7 @@ const shutdown = async (signal) => {
     await new Promise((resolve) => server.close(resolve));
   }
 
-  await mongoose.connection.close().catch(() => {});
+  await mongoose.connection.close().catch(() => { });
 
   clearTimeout(forceExit);
   logger.info("server.shutdown_completed", { signal });
@@ -99,6 +100,12 @@ mongoose
       ),
     );
     logger.info("database.indexes_ensured");
+
+    // Connect the shared cache before serving traffic. Redis is optional: a
+    // missing REDIS_URL or an unreachable server leaves the in-process L1
+    // cache active, so startup never depends on Redis being available.
+    const cacheStatus = await cache.init();
+    logger.info("cache.initialized", cacheStatus);
 
     // Development convenience: make sure the two demo accounts and their
     // sample ledger exist before the API starts answering requests. This is a

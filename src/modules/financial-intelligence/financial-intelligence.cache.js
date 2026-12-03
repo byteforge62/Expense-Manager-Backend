@@ -1,4 +1,4 @@
-const cache = require("../../infrastructure/memory-cache");
+const cache = require("../../infrastructure/cache");
 const events = require("../../infrastructure/events/event-bus");
 const EVENTS = require("../../infrastructure/events/event-names");
 

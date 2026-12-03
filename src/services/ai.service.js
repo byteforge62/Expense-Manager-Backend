@@ -3,6 +3,7 @@ const IncomeModel = require("../models/IncomeModel");
 const AllInsightModel = require("../models/AllInsightModel");
 
 const { generateAIResponse } = require("./ai-provider.service");
+const aiCache = require("./ai.cache");
 const logger = require("../infrastructure/logger");
 
 const { ValidationError } = require("../errors/AppError");
@@ -373,13 +374,22 @@ const getAllInsights = async (userId) => {
   });
 };
 
+// Dashboard analyses are deterministic for a given ledger snapshot within the
+// cache window, so each one is cached per user and invalidated on financial
+// writes. Chat and the insight history are intentionally not cached.
+const cached = (type, compute) => (userId) =>
+  aiCache.getOrCompute(userId, type, () => compute(userId));
+
 module.exports = {
   askAI,
-  getExpenseInsights,
-  generateBudgetPlan,
-  detectSpendingRisk,
-  getFinancialForecast,
-  detectSavingOpportunities,
-  getFinancialHealthScore,
+  getExpenseInsights: cached("expense-insights", getExpenseInsights),
+  generateBudgetPlan: cached("budget-plan", generateBudgetPlan),
+  detectSpendingRisk: cached("spending-risk", detectSpendingRisk),
+  getFinancialForecast: cached("financial-forecast", getFinancialForecast),
+  detectSavingOpportunities: cached(
+    "saving-opportunities",
+    detectSavingOpportunities,
+  ),
+  getFinancialHealthScore: cached("financial-health", getFinancialHealthScore),
   getAllInsights,
 };

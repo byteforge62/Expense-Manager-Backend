@@ -2,6 +2,7 @@ const mongoose = require("mongoose");
 const ExpenseModel = require("../models/ExpenseModel");
 const IncomeModel = require("../models/IncomeModel");
 const { NotFoundError } = require("../errors/AppError");
+const reportCache = require("./report.cache");
 
 /**
  * PDF report.
@@ -34,7 +35,7 @@ const getTotals = async (Model, userId) => {
  * the only failure mode a caller has to handle — and it happens before any
  * response has been written.
  */
-const collectReportData = async (userId) => {
+const loadReportData = async (userId) => {
   const [incomeTotals, expenseTotals] = await Promise.all([
     getTotals(IncomeModel, userId),
     getTotals(ExpenseModel, userId),
@@ -57,6 +58,9 @@ const collectReportData = async (userId) => {
     expenses,
   };
 };
+
+const collectReportData = async (userId) =>
+  reportCache.getOrCompute(userId, () => loadReportData(userId));
 
 /** Renders already-collected data into the PDF document. */
 const writeReport = (doc, data) => {

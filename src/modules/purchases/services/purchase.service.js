@@ -1,6 +1,7 @@
 const mongoose = require("mongoose");
 
 const PurchaseModel = require("../models/PurchaseModel");
+const purchaseCache = require("../purchase.cache");
 const CategoryModel = require("../../../models/CategoryModel");
 const UserModel = require("../../../models/UserModel");
 
@@ -202,6 +203,8 @@ const createPurchase = async (data, userId, context = {}) => {
     }
   }
 
+  await purchaseCache.invalidateUser(userId);
+
   return {
     purchase: purchase.toObject(),
     warnings: link?.warning ? [link.warning] : [],
@@ -384,6 +387,8 @@ const updatePurchase = async (purchaseId, data, userId, context = {}) => {
     metadata: { purchaseId: String(purchase._id) },
   });
 
+  await purchaseCache.invalidateUser(userId);
+
   return { purchase: purchase.toObject(), warnings };
 };
 
@@ -452,6 +457,8 @@ const deletePurchase = async (purchaseId, userId, context = {}) => {
     metadata: { purchaseId: String(purchase._id) },
   });
 
+  await purchaseCache.invalidateUser(userId);
+
   return purchase;
 };
 
@@ -461,7 +468,7 @@ const deletePurchase = async (purchaseId, userId, context = {}) => {
  * The frontend renders these numbers as-is, so purchase totals on the page,
  * on the dashboard and in reports cannot drift apart.
  */
-const getPurchaseSummary = async (userId, filter = {}, options = {}) => {
+const computePurchaseSummary = async (userId, filter = {}, options = {}) => {
   // The same filter builder as the list keeps analytics and the visible rows
   // describing the same set of purchases.
   const match = buildPurchaseFilter(userId, filter, options);
@@ -574,6 +581,11 @@ const getPurchaseSummary = async (userId, filter = {}, options = {}) => {
     },
   };
 };
+
+const getPurchaseSummary = async (userId, filter = {}, options = {}) =>
+  purchaseCache.getOrCompute(userId, filter, options, () =>
+    computePurchaseSummary(userId, filter, options),
+  );
 
 /**
  * Saved purchase preferences.

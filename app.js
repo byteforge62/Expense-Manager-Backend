@@ -1,3 +1,5 @@
+require("dotenv").config({ quiet: true });
+
 const express = require("express");
 const cors = require("cors");
 const cookieParser = require("cookie-parser");
@@ -7,9 +9,9 @@ const mongoSanitize = require("express-mongo-sanitize");
 const swaggerUi = require("swagger-ui-express");
 const swaggerSpec = require("./src/docs/swagger");
 const mongoose = require("mongoose");
+const cache = require("./src/infrastructure/cache");
 const createCsrfProtection = require("./src/middleware/csrf.middleware");
 const requestContext = require("./src/middleware/request-context.middleware");
-require("dotenv").config({ quiet: true });
 
 const userRoutes = require("./src/routes/UserRoutes");
 const categoryRoutes = require("./src/routes/CategoryRoutes");
@@ -169,10 +171,17 @@ app.get("/health", (req, res) => {
  */
 app.get("/ready", (req, res) => {
   const databaseUp = mongoose.connection.readyState === 1;
+  // Redis is an optional accelerator: when it is configured but unreachable,
+  // the API still serves traffic from the in-process cache and MongoDB.
+  const cacheState = !cache.isRedisConfigured()
+    ? "memory"
+    : cache.isRedisReady()
+      ? "up"
+      : "degraded";
 
   res.status(databaseUp ? 200 : 503).json({
     status: databaseUp ? "ready" : "not_ready",
-    checks: { database: databaseUp ? "up" : "down" },
+    checks: { database: databaseUp ? "up" : "down", cache: cacheState },
     requestId: req.id,
   });
 });

@@ -158,6 +158,11 @@ dead-lettered; consumers are idempotent.
   monitoring, summary reconciliation, analytics refresh and retention run under
   a leased job lock, so multiple instances never run the same job twice. Every
   run is recorded in `job_runs` for observability.
+- **Shared cache.** Derived reads (categories, notification preferences,
+  financial intelligence, summaries, AI analyses, report datasets, purchase
+  analytics, forecasts and market quotes) use Redis when `REDIS_URL` is set,
+  with the bounded in-process cache as a transparent fallback. Every entry is
+  user scoped and invalidated on the matching write.
 - **Derived summaries.** Daily/monthly income and expense aggregates are
   maintained incrementally and can be rebuilt from authoritative records
   (`POST /api/summaries/reconcile`).

@@ -399,8 +399,17 @@ is wired, the app continues to work with its existing polling/fetch behaviour.
 
 ## 9. Caching
 
-In-process TTL cache only (`src/infrastructure/memory-cache.js`, bounded to 500
-entries). Concurrent requests for the same key share one load.
+Two cache tiers (`src/infrastructure/cache.js`):
+
+- **L1** is the bounded in-process TTL cache (`memory-cache.js`, 500 entries).
+  Concurrent requests for the same key share one load.
+- **L2** is Redis, enabled by `REDIS_URL`. Results are shared across instances,
+  so a second container does not repeat the same aggregation or upstream
+  request. Without `REDIS_URL`, or when Redis is unreachable, the L1 cache is
+  the complete fallback: the API never depends on Redis for correctness.
+
+Keys are namespaced by `REDIS_KEY_PREFIX` (default `fintrack:cache:`) and every
+entry has a TTL.
 
 | Value | TTL | Invalidation |
 |---|---|---|
@@ -408,19 +417,17 @@ entries). Concurrent requests for the same key share one load.
 | Notification preferences | 60 s | on preference write |
 | Market quotes / NAVs / search | 60 s / 6 h / 10 min | TTL only |
 | Financial-intelligence overview | 30 s (`FI_CACHE_TTL_MS`) | immediately on expense/income/recurring events, bill settlement, and budget/bill create/delete |
+| Derived summaries | 30 s (`SUMMARIES_CACHE_TTL_MS`) | on expense/income/recurring events and after a rebuild |
+| AI dashboard analyses | 5 min (`AI_CACHE_TTL_MS`) | on expense/income/recurring events |
+| Report dataset | 60 s (`REPORT_CACHE_TTL_MS`) | on expense/income/recurring events |
+| Purchase analytics | 30 s (`PURCHASE_SUMMARY_CACHE_TTL_MS`) | on purchase create/update/delete and store import |
+| Financial forecast | 60 s (`FORECAST_CACHE_TTL_MS`) | on expense/income/recurring/bill events |
 
-The overview entry is user scoped (`fi:overview:<userId>:…`), derived and
-rebuildable: it caches the analysis, never the transactions behind it. Reports
-and summaries still query the authoritative collections. Financial writes
-invalidate through the outbox; budget and bill create/delete have no event, so
-those services drop the entry directly after the write. The TTL only bounds
-staleness for writes that bypass both paths.
-
-Why not Redis: the deployment is a single container; a network cache adds
-operational cost and a correctness risk (cross-instance invalidation) with no
-measured need. If the service is scaled horizontally, replace
-`src/infrastructure/memory-cache.js` internals with a shared cache; call sites
-do not change.
+All cached values are derived and rebuildable; authoritative transactions are
+never cached in place of the collections. User-scoped keys include the user id,
+so one account's result can never be served to another. The TTL only bounds
+staleness for writes that bypass the event and service invalidation paths
+(such as a manual database edit).
 
 ---
 

@@ -1,6 +1,6 @@
 const CategoryModel = require("../models/CategoryModel");
 const { ConflictError, NotFoundError } = require("../errors/AppError");
-const cache = require("../infrastructure/memory-cache");
+const cache = require("../infrastructure/cache");
 
 /**
  * Category metadata is global, read on nearly every page and written rarely,
@@ -23,27 +23,18 @@ const addCategory = async (data) => {
 
   const category = await CategoryModel.create(data);
 
-  cache.del(CATEGORY_CACHE_KEY);
+  await cache.del(CATEGORY_CACHE_KEY);
 
   return category;
 };
 
-const getAllCategory = async () => {
-  const cached = cache.get(CATEGORY_CACHE_KEY);
-
-  if (cached) {
-    return cached;
-  }
-
-  const categories = await CategoryModel.find()
-    .select("name type createdAt")
-    .sort({ name: 1 })
-    .lean();
-
-  cache.set(CATEGORY_CACHE_KEY, categories, CATEGORY_CACHE_TTL_MS);
-
-  return categories;
-};
+const getAllCategory = async () =>
+  cache.getOrSet(CATEGORY_CACHE_KEY, CATEGORY_CACHE_TTL_MS, async () =>
+    CategoryModel.find()
+      .select("name type createdAt")
+      .sort({ name: 1 })
+      .lean(),
+  );
 
 const getCategoryById = async (id) => {
   const category = await CategoryModel.findById(id).lean();
@@ -81,7 +72,7 @@ const updateCategory = async (id, data) => {
   if (data.type !== undefined) category.type = data.type;
 
   await category.save();
-  cache.del(CATEGORY_CACHE_KEY);
+  await cache.del(CATEGORY_CACHE_KEY);
 
   return category.toObject();
 };
@@ -93,7 +84,7 @@ const deleteCategory = async (id) => {
     throw new NotFoundError("Category not found");
   }
 
-  cache.del(CATEGORY_CACHE_KEY);
+  await cache.del(CATEGORY_CACHE_KEY);
 };
 
 const invalidateCache = () => cache.del(CATEGORY_CACHE_KEY);

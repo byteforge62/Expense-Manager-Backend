@@ -1,5 +1,6 @@
 const StoreConnectionModel = require("../models/StoreConnectionModel");
 const PurchaseModel = require("../../purchases/models/PurchaseModel");
+const purchaseCache = require("../../purchases/purchase.cache");
 const { STORE_PROVIDERS, findProvider } = require("../store-catalog");
 
 const audit = require("../../../infrastructure/audit.service");
@@ -178,6 +179,10 @@ const importStoreOrders = async (connectionId, userId, orders, context = {}) => 
   connection.lastImportCount = imported;
   connection.totalImported = (connection.totalImported || 0) + imported;
   await connection.save();
+
+  if (imported > 0) {
+    purchaseCache.invalidateUser(userId);
+  }
 
   audit.record({
     userID: userId,

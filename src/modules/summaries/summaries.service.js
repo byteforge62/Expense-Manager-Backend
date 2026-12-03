@@ -6,6 +6,7 @@ const { CategorySummaryModel } = require("../../models/FinancialSummaryModel");
 const ExpenseModel = require("../../models/ExpenseModel");
 const IncomeModel = require("../../models/IncomeModel");
 const logger = require("../../infrastructure/logger");
+const summariesCache = require("./summaries.cache");
 
 /**
  * Derived financial summaries.
@@ -134,30 +135,38 @@ const buildDateWindow = (from, to) => {
 const getSummaries = async (userID, { periodType, from, to, limit = 31 }) => {
   const { start, end } = buildDateWindow(from, to);
 
-  const summaries = await FinancialSummaryModel.find({
+  return summariesCache.getOrCompute(
     userID,
-    periodType,
-    periodStart: { $gte: periodStartFor(periodType, start), $lte: end },
-  })
-    .select("-userID -__v")
-    .sort({ periodStart: -1 })
-    .limit(limit)
-    .lean();
-
-  return summaries;
+    `${periodType}:${start.toISOString()}:${end.toISOString()}:${limit}`,
+    () =>
+      FinancialSummaryModel.find({
+        userID,
+        periodType,
+        periodStart: { $gte: periodStartFor(periodType, start), $lte: end },
+      })
+        .select("-userID -__v")
+        .sort({ periodStart: -1 })
+        .limit(limit)
+        .lean(),
+  );
 };
 
 const getCategoryBreakdown = async (userID, { periodType, from, to }) => {
-  const { start } = buildDateWindow(from, to);
+  const { start, end } = buildDateWindow(from, to);
 
-  return CategorySummaryModel.find({
+  return summariesCache.getOrCompute(
     userID,
-    periodType,
-    periodStart: start,
-  })
-    .select("-userID -__v")
-    .sort({ amount: -1 })
-    .lean();
+    `category:${periodType}:${start.toISOString()}:${end.toISOString()}`,
+    () =>
+      CategorySummaryModel.find({
+        userID,
+        periodType,
+        periodStart: start,
+      })
+        .select("-userID -__v")
+        .sort({ amount: -1 })
+        .lean(),
+  );
 };
 
 const formatFor = (periodType) => (periodType === "monthly" ? "%Y-%m" : "%Y-%m-%d");
@@ -303,6 +312,8 @@ const rebuildSummaries = async ({ userID, from, to }) => {
       categoryPeriods: categoryPeriodStarts.length,
     };
   }
+
+  summariesCache.invalidateUser(userID);
 
   logger.info("summaries.rebuilt", {
     userID: String(userID),
