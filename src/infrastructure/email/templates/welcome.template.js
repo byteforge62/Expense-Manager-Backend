@@ -1,12 +1,4 @@
-/**
- * --- SIGNUP WELCOME EMAIL ---
- * A branded HTML note sent once when an account is created.
- *
- * Design constraints are email-client constraints: tables instead of flex/grid,
- * inline CSS, a single raster logo attached by CID (many clients block or strip
- * SVG and remote images), and a plain-text alternative for clients that ask for
- * one. The brand mark is attached by the mailer, never fetched remotely.
- */
+// Welcome email: table layout and inline CSS, logo attached by cid.
 
 const escapeHtml = (value) =>
   String(value ?? "").replace(/[&<>"']/g, (character) => {
@@ -108,7 +100,7 @@ const buildWelcomeHtml = ({ name, appUrl }) => {
                 <table role="presentation" cellpadding="0" cellspacing="0" border="0">
                   <tr>
                     <td width="42" valign="middle">
-                      <img src="cid:fintrack-mark" width="38" height="38" alt="FinTrack" style="display:block;width:38px;height:38px;border:0;outline:none;text-decoration:none;" />
+                      <img src="cid:fintrack-mark.png" width="38" height="38" alt="FinTrack" style="display:block;width:38px;height:38px;border:0;outline:none;text-decoration:none;" />
                     </td>
                     <td valign="middle" style="padding-left:11px;">
                       <span style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:19px;line-height:24px;font-weight:700;color:#0f172a;letter-spacing:-0.02em;">FinTrack</span>

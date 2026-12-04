@@ -10,6 +10,7 @@ const swaggerUi = require("swagger-ui-express");
 const swaggerSpec = require("./src/docs/swagger");
 const mongoose = require("mongoose");
 const cache = require("./src/infrastructure/cache");
+const mailer = require("./src/infrastructure/email/mailer");
 const createCsrfProtection = require("./src/middleware/csrf.middleware");
 const requestContext = require("./src/middleware/request-context.middleware");
 
@@ -179,9 +180,16 @@ app.get("/ready", (req, res) => {
       ? "up"
       : "degraded";
 
+  // Transport name only (api/smtp/disabled), never a credential or address.
+  const emailState = mailer.getStatus().transport;
+
   res.status(databaseUp ? 200 : 503).json({
     status: databaseUp ? "ready" : "not_ready",
-    checks: { database: databaseUp ? "up" : "down", cache: cacheState },
+    checks: {
+      database: databaseUp ? "up" : "down",
+      cache: cacheState,
+      email: emailState,
+    },
     requestId: req.id,
   });
 });
