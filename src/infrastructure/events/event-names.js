@@ -1,10 +1,4 @@
-/**
- * Canonical internal event names.
- *
- * Events are facts about something that already happened. Consumers must
- * tolerate duplicate delivery (at-least-once), so every handler is written to
- * be idempotent.
- */
+// Canonical internal event names
 const EVENTS = Object.freeze({
   EXPENSE_CREATED: "expense.created",
   EXPENSE_UPDATED: "expense.updated",

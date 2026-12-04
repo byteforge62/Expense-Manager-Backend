@@ -4,19 +4,7 @@ const EVENTS = require("../../infrastructure/events/event-names");
 const { startOfUtcDay } = require("../summaries/summaries.service");
 const logger = require("../../infrastructure/logger");
 
-/**
- * Automatic bill reminders.
- *
- * Explicit non-goal: a passed due date never marks a bill paid and never
- * creates an expense. Settlement stays a user action (`PATCH /bill/:id/settle`),
- * which is what keeps the ledger truthful.
- *
- * Idempotency:
- * - due-soon alerts are keyed by bill + due date, so each bill occurrence
- *   alerts at most once;
- * - overdue alerts are keyed by bill only, so an unchanged overdue bill does
- *   not generate a new notification every day.
- */
+// Automatic bill reminders
 
 const REMINDER_DAYS = Number(process.env.BILL_REMINDER_DAYS) || 3;
 const BATCH_SIZE = 200;

@@ -20,10 +20,7 @@ const {
   searchQuerySchema,
 } = require("./investment.validation");
 
-/**
- * Investments: a paper portfolio valued with public market data, plus a
- * goal planner driven by the user's own recorded cash flow.
- */
+// Investments: a paper portfolio valued with public market data, plus a
 
 const getPortfolio = asyncHandler(async (req, res) => {
   const portfolio = await service.getPortfolio(req.user.id);
@@ -60,13 +57,7 @@ const getQuote = asyncHandler(async (req, res) => {
   }
 });
 
-/**
- * Market data is proxied to keyless public providers and cached in-process, so
- * an unthrottled client could fill the cache and spend the free upstream quota
- * for everyone else. Quote and search share one budget per authenticated user:
- * keying by user rather than by IP keeps one person's loop from locking out a
- * shared network.
- */
+// Market data is proxied to keyless public providers and cached in-process, so
 const marketLimiter = rateLimit({
   windowMs: 60 * 1000,
   limit: Number(process.env.INVESTMENT_MARKET_RATE_LIMIT) || 60,

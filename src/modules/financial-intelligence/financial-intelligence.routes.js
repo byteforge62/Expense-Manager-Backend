@@ -8,12 +8,7 @@ const service = require("./services/financial-intelligence.service");
 const overviewCache = require("./financial-intelligence.cache");
 const { overviewQuerySchema } = require("./financial-intelligence.validation");
 
-/**
- * Financial intelligence endpoints.
- *
- * Router plus its (thin) handler; the analysis itself lives in services/ and
- * engines/.
- */
+// Financial intelligence endpoints
 
 const getOverview = asyncHandler(async (req, res) => {
   const result = await overviewCache.getOverview(

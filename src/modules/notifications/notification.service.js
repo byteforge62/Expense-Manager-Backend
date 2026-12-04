@@ -6,18 +6,7 @@ const logger = require("../../infrastructure/logger");
 const events = require("../../infrastructure/events/event-bus");
 const EVENTS = require("../../infrastructure/events/event-names");
 
-/**
- * Centralised in-app notifications.
- *
- * Design notes:
- * - Preferences are honoured on creation, not just on read, so a user who
- *   disabled a category never accumulates hidden state.
- * - `dedupeKey` makes creation idempotent per user (unique partial index), so
- *   a retried job cannot produce duplicate alerts for an unchanged condition.
- * - In-app delivery is the only alert channel. The one outbound email is the
- *   one-time account welcome, which the mailer gates on the `email` and
- *   `accountEmails` consent flags before handing anything to SMTP.
- */
+// Centralised in-app notifications
 
 const PREFERENCES_CACHE_TTL_MS = 60_000;
 const PREF_CACHE_PREFIX = "notification_prefs:";
@@ -82,10 +71,7 @@ const updatePreferences = async (userID, patch) => {
   return next;
 };
 
-/**
- * Tells connected clients (SSE) and other consumers that an in-app
- * notification exists. Best-effort: `emit` never throws.
- */
+// Tells connected clients (SSE) and other consumers that an in-app
 const publishCreated = async (payload) => {
   await events.emit(
     EVENTS.NOTIFICATION_CREATED,
@@ -123,10 +109,7 @@ const isSuppressed = (preferences, category, priority) => {
   return null;
 };
 
-/**
- * Creates a notification, honouring preferences and deduplication.
- * Returns { created, suppressed } and never throws for preference/dedupe paths.
- */
+// Creates a notification, honouring preferences and deduplication
 const createNotification = async ({
   userID,
   type,
@@ -288,10 +271,7 @@ const deleteNotification = async (userID, notificationId) => {
   }
 };
 
-/**
- * Retention: removes expired notifications and anything older than the
- * retention window. Called by the scheduled retention job.
- */
+// Retention: removes expired notifications and anything older than the
 const purgeExpired = async (now = new Date()) => {
   const cutoff = new Date(
     now.getTime() - DEFAULT_RETENTION_DAYS * 24 * 60 * 60 * 1000,

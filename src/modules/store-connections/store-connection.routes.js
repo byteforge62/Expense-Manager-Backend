@@ -14,10 +14,7 @@ const {
   storeConnectionIdParamSchema,
 } = require("./store-connection.validation");
 
-/**
- * Store connections: link a store account, list what is linked, import that
- * store's orders into the purchase log, and unlink when the user is done.
- */
+// Store connections: link a store account, list what is linked, import that
 
 const listConnections = asyncHandler(async (req, res) => {
   const data = await service.listStoreConnections(req.user.id);
@@ -51,11 +48,7 @@ const importOrders = asyncHandler(async (req, res) => {
   return sendSuccess(res, 200, "Store orders imported successfully", result);
 });
 
-/**
- * A fetch launches a real browser and walks several pages, so it is the most
- * expensive endpoint in the app. Five runs per ten minutes is plenty for a
- * person and stops a client from using it as a browser-spawning loop.
- */
+// A fetch launches a real browser and walks several pages, so it is the most
 const fetchLimiter = rateLimit({
   windowMs: 10 * 60 * 1000,
   limit: Number(process.env.STORE_FETCH_RATE_LIMIT) || 5,

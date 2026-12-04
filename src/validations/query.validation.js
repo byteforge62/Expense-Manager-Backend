@@ -9,12 +9,7 @@ const paginationQuerySchema = z.object({
   search: z.string().trim().max(200).optional(),
 });
 
-/**
- * Shared pagination + filtering contract for list endpoints.
- *
- * `sortBy` is restricted per endpoint so a caller can never force an
- * unindexed sort or inject a sort specification.
- */
+// Shared pagination + filtering contract for list endpoints
 const baseListQuery = {
   startDate: z.coerce.date().optional(),
   endDate: z.coerce.date().optional(),

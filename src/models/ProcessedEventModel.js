@@ -2,14 +2,7 @@ const mongoose = require("mongoose");
 
 const Schema = mongoose.Schema;
 
-/**
- * Consumer ledger for at-least-once event delivery.
- *
- * The outbox can deliver an event more than once (worker crash after commit,
- * retry after a partial failure). A unique (eventId, consumer) row lets each
- * consumer run at most once per event. The row is removed when the consumer
- * fails, so a retry is still able to make progress.
- */
+// Consumer ledger for at-least-once event delivery
 const ProcessedEventSchema = new Schema(
   {
     eventId: {

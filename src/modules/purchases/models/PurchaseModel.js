@@ -1,14 +1,7 @@
 const mongoose = require("mongoose");
 const { Schema } = mongoose;
 
-/**
- * A recorded product purchase.
- *
- * This is the durable purchase log (what was bought, from whom, for how much),
- * separate from PurchaseProduct (which is a watchlist / affordability tool).
- * A purchase may be linked to exactly one expense record so the same spend is
- * never counted twice: `linkedExpenseId` is unique when present.
- */
+// A recorded product purchase
 const purchaseSchema = new Schema(
   {
     userID: {

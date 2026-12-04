@@ -3,14 +3,7 @@ const { dispatch, backoffMs, EVENTS_MAX_ATTEMPTS } = require("./event-bus");
 const { mapWithConcurrency } = require("../work-queue");
 const logger = require("../logger");
 
-/**
- * Drains the outbox.
- *
- * Safe to run on every instance: claiming is a single atomic
- * findOneAndUpdate that moves the row to `processing` and stamps a lease, so
- * exactly one worker owns an event at a time. Expired leases are reclaimed,
- * which covers a worker that crashed mid-delivery.
- */
+// Drains the outbox
 const LEASE_MS = Number(process.env.OUTBOX_LEASE_MS) || 30_000;
 const CONCURRENCY = Number(process.env.OUTBOX_CONCURRENCY) || 5;
 

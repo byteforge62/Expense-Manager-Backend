@@ -1,17 +1,7 @@
 const logger = require("../../infrastructure/logger");
 const sharedCache = require("../../infrastructure/cache");
 
-/**
- * Public market data.
- *
- * Both sources are keyless public endpoints:
- * - Yahoo Finance chart/search API for listed stocks and ETFs (NSE/BSE);
- * - MFAPI.in for Indian mutual-fund NAVs.
- *
- * Results are cached in-process (quotes ~60s, NAVs ~6h, search ~10min) and
- * identical in-flight requests are coalesced, so opening the page does not
- * fan out one upstream call per holding. Nothing is written to the database.
- */
+// Public market data
 
 const QUOTE_TTL_MS = 60 * 1000;
 const NAV_TTL_MS = 6 * 60 * 60 * 1000;
@@ -43,11 +33,7 @@ const fetchJson = async (url) => {
   }
 };
 
-/**
- * Quotes and NAVs are cached through the shared layer rather than a private
- * Map, so a second server instance reuses the first instance's upstream result
- * (stored in Redis) instead of issuing the same Yahoo/MFAPI request again.
- */
+// Quotes and NAVs are cached through the shared layer rather than a private
 const cached = (key, ttlMs, loader) =>
   sharedCache.getOrSet(`market:${key}`, ttlMs, loader);
 
@@ -214,11 +200,7 @@ const mapStockResult = (row) => ({
   type: row.typeDisp || row.quoteType || "Equity",
 });
 
-/**
- * Search both sources. Stocks come from Yahoo (filtered to Indian listings);
- * funds come from MFAPI's scheme search. A failure in one source still returns
- * the other, so the picker keeps working when an upstream is down.
- */
+// Search both sources. Stocks come from Yahoo (filtered to Indian listings)
 const searchAssets = async (query) => {
   const term = String(query || "").trim().slice(0, 80);
 

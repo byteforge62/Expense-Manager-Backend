@@ -2,13 +2,7 @@ const cache = require("../infrastructure/cache");
 const events = require("../infrastructure/events/event-bus");
 const EVENTS = require("../infrastructure/events/event-names");
 
-/**
- * Cache for the report dataset.
- *
- * Rendering a PDF is cheap compared with loading and summing every income and
- * expense row for the account, so the collected dataset is cached briefly and
- * dropped on the user's next financial write.
- */
+// Cache for the report dataset
 
 const PREFIX = "report:";
 const TTL_MS = Number(process.env.REPORT_CACHE_TTL_MS) || 60_000;

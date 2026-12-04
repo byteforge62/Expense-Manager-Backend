@@ -95,6 +95,11 @@ const getTransporter = () => {
         user: process.env.BREVO_USER,
         pass: getSmtpPassword(),
       },
+      // Without these, a blocked SMTP port hangs for ~2 minutes and the host
+      // gateway eventually answers 503/504 instead of the API.
+      connectionTimeout: EMAIL_TIMEOUT_MS,
+      greetingTimeout: EMAIL_TIMEOUT_MS,
+      socketTimeout: EMAIL_TIMEOUT_MS,
     });
   }
 
@@ -165,6 +170,24 @@ const sendViaApi = async ({
   }
 };
 
+// Hard cap on one delivery, whichever transport is active.
+const withDeadline = (operation, timeoutMs) => {
+  let timer;
+
+  const deadline = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      const error = new Error("The email provider did not respond in time");
+      error.statusCode = 502;
+      error.code = "EMAIL_TIMEOUT";
+      reject(error);
+    }, timeoutMs);
+
+    timer.unref?.();
+  });
+
+  return Promise.race([operation, deadline]).finally(() => clearTimeout(timer));
+};
+
 const deliver = async ({
   to,
   toName,
@@ -179,23 +202,23 @@ const deliver = async ({
     throw notConfiguredError();
   }
 
-  if (mode === "api") {
-    await sendViaApi({ to, toName, subject, text, html, attachments });
-    return;
-  }
+  const send =
+    mode === "api"
+      ? sendViaApi({ to, toName, subject, text, html, attachments })
+      : getTransporter().sendMail({
+          from: `"${getSender().name}" <${getSender().email}>`,
+          to,
+          subject,
+          text,
+          html,
+          attachments: attachments.map((attachment) => ({
+            filename: attachment.name,
+            path: attachment.path,
+            cid: attachment.name,
+          })),
+        });
 
-  await getTransporter().sendMail({
-    from: `"${getSender().name}" <${getSender().email}>`,
-    to,
-    subject,
-    text,
-    html,
-    attachments: attachments.map((attachment) => ({
-      filename: attachment.name,
-      path: attachment.path,
-      cid: attachment.name,
-    })),
-  });
+  await withDeadline(send, EMAIL_TIMEOUT_MS);
 };
 
 const buildText = ({ name, resetUrl, expiresInMinutes }) =>

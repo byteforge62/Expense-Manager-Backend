@@ -12,18 +12,7 @@ const {
   ValidationError,
 } = require("../../../errors/AppError");
 
-/**
- * Automatic store import.
- *
- * No marketplace offers a consumer order API, so the only honest automatic
- * read is the account holder's own signed-in browser. This service runs
- * `scripts/fetch-store-orders.js`, which opens Chrome on the machine running
- * the API, reads the order cards the store renders, and prints them as JSON.
- * Nothing is written here: the orders go back to the app, and the user imports
- * them explicitly through `importStoreOrders` (same dedupe by order id).
- *
- * Store cookies never leave that local Chrome profile.
- */
+// Automatic store import
 
 const PROJECT_ROOT = path.join(__dirname, "..", "..", "..", "..");
 const SCRIPT_PATH = path.join(PROJECT_ROOT, "scripts", "fetch-store-orders.js");
@@ -39,15 +28,7 @@ const running = new Set();
 const roundMoney = (value) =>
   Math.round((Number(value) + Number.EPSILON) * 100) / 100;
 
-/**
- * The fetch reads the browser session of whoever is signed in on the machine
- * running this API. Offering it to a remote client would hand one account the
- * store session (and orders) of the person sitting at the computer, so it is
- * limited to a client on the same machine.
- *
- * Only the socket address is trusted: `X-Forwarded-For` and similar headers are
- * client-controlled and are deliberately ignored.
- */
+// The fetch reads the browser session of whoever is signed in on the machine
 const isLocalClient = (request) => {
   const raw = String(request?.socket?.remoteAddress || request?.ip || "");
   const address = raw.startsWith("::ffff:") ? raw.slice(7) : raw;

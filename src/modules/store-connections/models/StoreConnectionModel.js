@@ -1,13 +1,7 @@
 const mongoose = require("mongoose");
 const { Schema } = mongoose;
 
-/**
- * A store account the user has linked to their purchase log.
- *
- * Only the label the user typed and the sync bookkeeping are stored here: no
- * store password, token or cookie is ever collected. One account per store per
- * user, which makes "link" idempotent at the database level.
- */
+// A store account the user has linked to their purchase log
 const storeConnectionSchema = new Schema(
   {
     userID: {

@@ -8,14 +8,7 @@ const IncomeModel = require("../../models/IncomeModel");
 const logger = require("../../infrastructure/logger");
 const summariesCache = require("./summaries.cache");
 
-/**
- * Derived financial summaries.
- *
- * Maintained incrementally by event consumers ($inc upserts, atomic per
- * document) and rebuildable from the authoritative collections at any time.
- * Reads of summaries are always labelled as derived; anything that must be
- * exact (reports, analytics) queries the transaction collections directly.
- */
+// Derived financial summaries
 
 const PERIOD_TYPES = ["daily", "monthly"];
 
@@ -36,13 +29,7 @@ const periodStartFor = (periodType, date) =>
 
 const isValidAmount = (value) => Number.isFinite(Number(value)) && Number(value) > 0;
 
-/**
- * Applies one authoritative change to every maintained period bucket.
- *
- * `kind`: "expense" | "income"; `direction`: 1 for create, -1 for delete.
- * Update payloads and reversal payloads are exact opposites, so a
- * create+delete pair nets to zero even if they arrive out of order.
- */
+// Applies one authoritative change to every maintained period bucket
 const applyDelta = async ({
   userID,
   kind,
@@ -201,13 +188,7 @@ const periodKeyToDate = (periodType, key) => {
   return new Date(`${key}T00:00:00.000Z`);
 };
 
-/**
- * Rebuilds summaries for a user and range from authoritative records.
- *
- * Idempotent: upserts every recomputed bucket, then prunes buckets that no
- * longer have transactions. Safe to run concurrently with incremental updates
- * because it writes the authoritative totals for the covered range.
- */
+// Rebuilds summaries for a user and range from authoritative records
 const rebuildSummaries = async ({ userID, from, to }) => {
   const { start, end } = buildDateWindow(from, to);
   const startedAt = Date.now();
@@ -324,10 +305,7 @@ const rebuildSummaries = async ({ userID, from, to }) => {
   return results;
 };
 
-/**
- * Rebuilds a user's summaries from the beginning of their first record.
- * Used for manual repair and after schema/index changes.
- */
+// Rebuilds a user's summaries from the beginning of their first record
 const rebuildAllForUser = async (userID) => {
   const [oldestExpense, oldestIncome] = await Promise.all([
     ExpenseModel.findOne({ userID }).select("date").sort({ date: 1 }).lean(),
@@ -343,21 +321,12 @@ const rebuildAllForUser = async (userID) => {
   return rebuildSummaries({ userID, from, to: new Date() });
 };
 
-// --- Reconciliation ---
 
 const RECONCILE_LOOKBACK_DAYS = Number(process.env.SUMMARY_RECONCILE_LOOKBACK_DAYS) || 2;
 const RECONCILE_CONCURRENCY = 3;
 const RECONCILE_MAX_USERS = Number(process.env.SUMMARY_RECONCILE_MAX_USERS) || 200;
 
-/**
- * Reconciliation keeps derived summaries trustworthy.
- *
- * Incremental updates are fast but can drift (a lost consumer run, a manual
- * database edit, an unresolved partial failure). This job rebuilds the
- * affected windows from authoritative records for users with recent activity.
- * A full rebuild for every user is deliberately not scheduled; it is available
- * on demand through `rebuildAllForUser`.
- */
+// Reconciliation keeps derived summaries trustworthy
 const runSummaryReconciliation = async ({ now = new Date() } = {}) => {
   const startedAt = Date.now();
   const from = new Date(

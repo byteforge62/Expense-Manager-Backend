@@ -8,14 +8,7 @@ const {
   seedDemoWorkspace,
 } = require("../src/services/demo-data.service");
 
-/**
- * Manual runner for the demo workspace.
- *
- *   npm run seed:demo            # create accounts + seed the demo ledger
- *   npm run seed:demo -- --reset # wipe the demo user's records first
- *
- * The same seeding also runs automatically when the development server starts.
- */
+// Manual runner for the demo workspace
 
 async function main() {
   if (process.env.NODE_ENV === "production") {

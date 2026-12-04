@@ -22,11 +22,7 @@ const {
   purchasePreferencesSchema,
 } = require("./purchase.validation");
 
-/**
- * Purchase records: the purchase log, its analytics, product-image upload and
- * the optional link to a matching expense. Handlers stay thin; the financial
- * rules live in services/purchase.service.js.
- */
+// Purchase records: the purchase log, its analytics, product-image upload and
 
 /** Absolute origin used to mint image links for this request. */
 const baseUrlOf = (req) => `${req.protocol}://${req.get("host")}`;

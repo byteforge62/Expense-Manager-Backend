@@ -5,13 +5,7 @@ const events = require("../../infrastructure/events/event-bus");
 const EVENTS = require("../../infrastructure/events/event-names");
 const logger = require("../../infrastructure/logger");
 
-/**
- * Summary consumers.
- *
- * A create applies +delta, a delete applies -delta, and an update applies
- * -before +after. Every consumer is wrapped in the processed-event ledger, so
- * an at-least-once redelivery cannot double count.
- */
+// Summary consumers
 
 const CONSUMER = "financial-summaries";
 
@@ -118,10 +112,7 @@ const handleIncomeDeleted = async (payload, context) => {
   await publishSummaryUpdate(payload.userId, "income.deleted");
 };
 
-/**
- * Recurring occurrences are written by the engine, not through the HTTP
- * service, so they are only reflected in summaries through this event.
- */
+// Recurring occurrences are written by the engine, not through the HTTP
 const handleRecurringProcessed = async (payload, context) => {
   await runOnce(CONSUMER, context.eventId, async () => {
     const kind = payload.type === "INCOME" ? "income" : "expense";

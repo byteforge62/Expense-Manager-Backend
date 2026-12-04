@@ -1,16 +1,8 @@
 const { z } = require("zod");
 const { objectIdSchema } = require("./common.validation");
 
-/**
- * Validation schemas for the money-moving records: expenses, income,
- * transactions, bills, budgets, recurring schedules and categories.
- *
- * These are grouped in one feature-level module because they share primitives
- * (`objectIdSchema`, amounts, dates) and are always evolved together; each
- * schema keeps the exact messages and strictness it had when it lived alone.
- */
+// Validation schemas for the money-moving records: expenses, income
 
-// --- Expenses ---
 
 const createExpenseSchema = z.object({
   categoryID: objectIdSchema,
@@ -39,7 +31,6 @@ const updateExpenseSchema = z.object({
   date: z.coerce.date().optional(),
 });
 
-// --- Income ---
 
 const createIncomeSchema = z
   .object({
@@ -52,7 +43,6 @@ const createIncomeSchema = z
   })
   .strict();
 
-// --- Transactions ---
 
 const createTransactionSchema = z
   .object({
@@ -66,7 +56,6 @@ const createTransactionSchema = z
   })
   .strict();
 
-// --- Bills ---
 
 // Kept separate from `common.objectIdSchema` on purpose: bill settlement has
 // always reported "Invalid MongoDB ID" rather than the shared message.
@@ -89,7 +78,6 @@ const settleBillSchema = z
   })
   .strict();
 
-// --- Budgets ---
 
 const createBudgetSchema = z
   .object({
@@ -113,7 +101,6 @@ const createBudgetSchema = z
     }
   });
 
-// --- Recurring schedules ---
 
 const recurringFields = {
   title: z.string().trim().min(1, "Title is required").max(100),
@@ -160,7 +147,6 @@ const updateRecurringSchema = z
   })
   .superRefine(checkEndDate);
 
-// --- Categories ---
 
 const createCategorySchema = z
   .object({

@@ -7,17 +7,7 @@ const { mapWithConcurrency } = require("../../infrastructure/work-queue");
 const { startOfUtcDay, startOfUtcMonth } = require("../summaries/summaries.service");
 const logger = require("../../infrastructure/logger");
 
-/**
- * Budget monitoring.
- *
- * Utilization is always derived from expense records, never from a cached
- * total, and the snapshot it stores is only a read optimisation.
- *
- * Period handling: budgets may or may not define dates. A dated budget uses
- * exactly its window; an undated budget is treated as the current UTC calendar
- * month. That is an explicit interpretation (documented) rather than an
- * assumption about a user's timezone, which the data model does not store.
- */
+// Budget monitoring
 
 const THRESHOLDS = String(process.env.BUDGET_ALERT_THRESHOLDS || "50,75,90,100")
   .split(",")
@@ -196,9 +186,7 @@ const notifyExpiredBudgets = async (now) => {
   return expired.length;
 };
 
-/**
- * Scheduled entry point.
- */
+// Scheduled entry point
 const runBudgetMonitor = async ({ now = new Date() } = {}) => {
   const startedAt = Date.now();
   const active = await scanActiveBudgets(now, startedAt);

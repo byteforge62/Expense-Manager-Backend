@@ -3,13 +3,7 @@ const logger = require("../infrastructure/logger");
 
 const SAFE_REQUEST_ID = /^[A-Za-z0-9._-]{8,128}$/;
 
-/**
- * Assigns every request a correlation id, exposes it to handlers/logs and
- * emits one structured access log line when the response finishes.
- *
- * The id is echoed in the X-Request-Id response header so a user report can be
- * tied to server logs without exposing internals.
- */
+// Assigns every request a correlation id, exposes it to handlers/logs and
 const requestContext = (req, res, next) => {
   const incoming = req.get("x-request-id");
   const requestId =

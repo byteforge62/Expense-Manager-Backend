@@ -1,27 +1,4 @@
-/**
- * One-off maintenance: holdings whose stored symbol is outside the Indian
- * listing contract.
- *
- * A holding is only priced when its symbol is an NSE/BSE ticker (.NS/.BO) or a
- * numeric MFAPI scheme code, so a row saved before that contract existed shows
- * as "price unavailable" with no way to tell a bad symbol from an answered
- * quote. This script finds those rows and, optionally, rewrites the symbol in
- * canonical form.
- *
- * It writes the `symbol` field only. Units, average cost, kind and the trade
- * ledger are never modified, so no rupee total or holding position can change.
- *
- * Usage:
- *   node scripts/normalize-investment-symbols.js                  # report only
- *   node scripts/normalize-investment-symbols.js --apply          # trim + uppercase
- *   node scripts/normalize-investment-symbols.js --apply --suffix # also add .NS/.BO
- *   node scripts/normalize-investment-symbols.js --suffix=BO      # probe BSE only
- *
- * --suffix only proposes a suffix for a candidate the market data layer prices
- * in rupees (NSE first, then BSE), so a missing suffix is never guessed. A
- * symbol that no probe answers is reported as unresolved and left for the user
- * to fix in the app, where the holding itself shows the reason.
- */
+// One-off maintenance: holdings whose stored symbol is outside the Indian
 require("dotenv").config({ quiet: true });
 
 const mongoose = require("mongoose");
@@ -56,10 +33,7 @@ const isRupeeQuote = (quote) =>
     .trim()
     .toUpperCase() === "INR";
 
-/**
- * Try the candidate listings in order and keep the first one the provider
- * prices in rupees. A failed request just moves on to the next suffix.
- */
+// Try the candidate listings in order and keep the first one the provider
 const probeSuffix = async (kind, base) => {
   for (const suffix of suffixChoices) {
     const candidate = `${base}.${suffix}`;
@@ -75,10 +49,7 @@ const probeSuffix = async (kind, base) => {
   return null;
 };
 
-/**
- * Decide what to do with one holding. `proposed` is only filled when the
- * rewrite is safe; an empty proposal is a report for a human.
- */
+// Decide what to do with one holding. proposed is only filled when the
 const planFor = async (holding) => {
   const raw = String(holding.symbol ?? "");
   const trimmed = raw.trim();

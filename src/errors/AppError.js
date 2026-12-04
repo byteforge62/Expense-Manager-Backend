@@ -1,11 +1,4 @@
-/**
- * Application error hierarchy.
- *
- * One module, one contract: `statusCode` is what the global error middleware
- * maps to an HTTP response, and `name` is what tests and clients match on.
- * Subclasses exist so services express intent ("not found") instead of picking
- * status codes themselves.
- */
+// Application error hierarchy
 class AppError extends Error {
   constructor(message, statusCode) {
     super(message);

@@ -2,13 +2,7 @@ const mongoose = require("mongoose");
 
 const Schema = mongoose.Schema;
 
-/**
- * Derived budget utilization per budget period.
- *
- * Recalculated by the budget monitor from authoritative expense records; used
- * only to avoid recomputing utilization on every dashboard read. It is never
- * the source of truth and is fully rebuildable.
- */
+// Derived budget utilization per budget period
 const BudgetUtilizationSchema = new Schema(
   {
     userID: {

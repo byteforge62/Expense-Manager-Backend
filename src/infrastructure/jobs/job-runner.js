@@ -4,17 +4,7 @@ const JobRunModel = require("../../models/JobRunModel");
 const JobLockModel = require("../../models/JobLockModel");
 const logger = require("../logger");
 
-/**
- * Background job runner.
- *
- * - Cross-instance exclusion through a leased lock document.
- * - One JobRun document per execution for history/observability.
- * - Co-operative timeout: the handler receives an AbortSignal; work that
- *   ignores it is still recorded and retried, which is why every financial
- *   handler is idempotent.
- * - Idempotency keys let restart-safe jobs (daily digests, retention) run at
- *   most once per key even across instances and restarts.
- */
+// Background job runner
 
 const DEFAULT_TIMEOUT_MS = Number(process.env.JOB_TIMEOUT_MS) || 60_000;
 const INSTANCE_ID = `${os.hostname()}:${process.pid}:${crypto.randomBytes(3).toString("hex")}`;
@@ -82,10 +72,7 @@ const executeWithTimeout = async (handler, context, timeoutMs) => {
   }
 };
 
-/**
- * Executes one job definition and records the run.
- * Returns { status, result } where status is succeeded|failed|skipped.
- */
+// Executes one job definition and records the run
 const runJob = async ({
   name,
   handler,
@@ -180,10 +167,7 @@ const summarizeResult = (result) => {
 
 const backoffFor = (attempt) => Math.min(5 * 60_000, 2_000 * 2 ** attempt);
 
-/**
- * Runs a scheduled job under the distributed lock, with bounded retries.
- * A lost lock race is a normal skip, not a failure.
- */
+// Runs a scheduled job under the distributed lock, with bounded retries
 const runScheduledJob = async (definition, { trigger = "schedule", now = new Date() } = {}) => {
   const {
     name,

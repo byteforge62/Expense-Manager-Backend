@@ -32,14 +32,7 @@ const allowDevResetLink = () =>
   process.env.NODE_ENV === "development" &&
   process.env.EMAIL_DEV_RESET_LINK !== "false";
 
-/**
- * Sends the one-time signup welcome note without holding the signup response.
- *
- * Account creation must never fail because SMTP is down or unconfigured, so
- * delivery happens after the response is prepared and every failure is logged
- * without the recipient. The account-email consent is checked here, at send
- * time, so a user who turns account email off is not mailed by a later retry.
- */
+// Sends the one-time signup welcome note without holding the signup response
 const queueWelcomeEmail = (user) => {
   if (EMAIL_DISABLED_ENVS.has(process.env.NODE_ENV) || !isEmailConfigured()) {
     return;
@@ -284,14 +277,7 @@ const updateUser = async (id, data) => {
   return updatedUser;
 };
 
-/**
- * Changes the password of an authenticated account.
- *
- * The current password is required (a stolen access token alone cannot lock
- * the owner out), the replacement must pass the shared policy via validation,
- * and every refresh token except the caller's own session is revoked so other
- * devices cannot keep extending their access.
- */
+// Changes the password of an authenticated account
 const changePassword = async (
   id,
   { currentPassword, newPassword, callerRefreshToken },
@@ -414,11 +400,7 @@ const uploadProfilePicture = async (id, file) => {
 
   return updatedUser;
 };
-/**
- * Reset tokens are bearer credentials, so only their SHA-256 hash is stored
- * (the same treatment refresh tokens get). 32 random bytes give 256 bits of
- * entropy, which is why a fast hash is sufficient here.
- */
+// Reset tokens are bearer credentials, so only their SHA-256 hash is stored
 const hashResetToken = (token) =>
   crypto.createHash("sha256").update(String(token)).digest("hex");
 
@@ -431,16 +413,7 @@ const wait = (ms) =>
 const INVALID_RESET_TOKEN_MESSAGE =
   "This password reset link is invalid or has expired";
 
-/**
- * Writes the one live reset token for an account.
- *
- * The unique `user` index turns this into a real single-live-token guarantee: a
- * plain delete-then-insert could interleave and leave two usable links. An
- * upsert on `user` always ends with exactly one document. Two first-time
- * requests can both attempt the insert, so the loser of that insert race
- * retries as an update - the last writer's link is the valid one, the earlier
- * link stops working, and the account never holds two valid tokens.
- */
+// Writes the one live reset token for an account
 const issueResetToken = async (user) => {
   const rawToken = crypto.randomBytes(32).toString("base64url");
   const update = {
@@ -469,19 +442,7 @@ const issueResetToken = async (user) => {
   return rawToken;
 };
 
-/**
- * Issues a password-reset link.
- *
- * Returns an empty object on the generic path: the controller answers every
- * caller with the same message, so neither the return value nor the wording
- * reveals whether the address belongs to an account.
- *
- * Order matters: the token record is written first and the email is only
- * handed to the provider afterwards, so a link can never be mailed without a
- * matching record. A mail failure is logged without the link or recipient. In
- * development it also returns the one-time link, so local password recovery is
- * not blocked by an unavailable provider; production never exposes it.
- */
+// Issues a password-reset link
 const requestPasswordReset = async (email) => {
   const startedAt = Date.now();
   const user = await UserModel.findOne({ email, is_active: true });
@@ -494,14 +455,12 @@ const requestPasswordReset = async (email) => {
 
     const resetUrl = `${getClientBaseUrl()}/reset-password/${rawToken}`;
 
-    try {
-      await sendPasswordResetEmail({
-        to: user.email,
-        name: user.name,
-        resetUrl,
-        expiresInMinutes: RESET_TOKEN_TTL_MINUTES,
-      });
-    } catch (error) {
+    const delivery = sendPasswordResetEmail({
+      to: user.email,
+      name: user.name,
+      resetUrl,
+      expiresInMinutes: RESET_TOKEN_TTL_MINUTES,
+    }).catch((error) => {
       // Structured, and free of the token, the link and the address.
       logger.error("password_reset.email_failed", {
         stage: "delivery",
@@ -510,7 +469,15 @@ const requestPasswordReset = async (email) => {
         errorCode: error?.code,
       });
 
-      if (allowDevResetLink()) {
+      return error;
+    });
+
+    // Production responds immediately: the token is already stored, and a slow
+    // mail provider must not turn into a gateway timeout for the caller.
+    if (process.env.NODE_ENV !== "production") {
+      const error = await delivery;
+
+      if (error && allowDevResetLink()) {
         // Development only: make the one-time link available so password
         // recovery is not blocked by an unavailable mail provider.
         devResetUrl = resetUrl;
@@ -528,14 +495,7 @@ const requestPasswordReset = async (email) => {
   return devResetUrl ? { devResetUrl } : {};
 };
 
-/**
- * Redeems a reset link and sets the new password.
- *
- * The token is claimed with a single atomic update, so exactly one of two
- * concurrent requests can win; the loser sees the same rejection as an
- * expired, unknown or already-used token. Sessions are revoked only after the
- * password has actually been replaced - a failed reset leaves them untouched.
- */
+// Redeems a reset link and sets the new password
 const resetPassword = async ({ token, password }) => {
   const tokenHash = hashResetToken(token);
 

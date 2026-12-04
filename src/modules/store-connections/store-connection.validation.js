@@ -2,12 +2,7 @@ const { z } = require("zod");
 const { objectIdSchema } = require("../../validations/common.validation");
 const { PROVIDER_KEYS } = require("./store-catalog");
 
-/**
- * Store connection contracts.
- *
- * An imported order must carry the store's own order id: it is the only stable
- * key that lets a re-import update nothing instead of duplicating the purchase.
- */
+// Store connection contracts
 
 const httpUrlSchema = z
   .string()

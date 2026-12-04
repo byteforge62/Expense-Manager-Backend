@@ -1,22 +1,9 @@
 const { z } = require("zod");
 const { objectIdSchema } = require("../../validations/common.validation");
 
-/**
- * Investment contracts.
- *
- * `symbol` is a Yahoo Finance ticker for stocks/ETFs (RELIANCE.NS) or an
- * MFAPI scheme code for funds, so one text field covers both sources.
- */
+// Investment contracts
 
-/**
- * Currency scope.
- *
- * Every total, formatter and allocation share in FinTrack is in rupees, and a
- * quote is taken at face value. A US ticker would therefore add dollars into a
- * rupee total with no conversion, so the contract accepts Indian listings only:
- * NSE (.NS) or BSE (.BO) tickers for stocks and ETFs, and numeric MFAPI scheme
- * codes for mutual funds.
- */
+// Currency scope
 const NSE_BSE_SYMBOL = /^[A-Za-z0-9][A-Za-z0-9.&=^-]*\.(NS|BO)$/i;
 const MFAPI_SCHEME_CODE = /^\d{1,10}$/;
 
@@ -46,11 +33,7 @@ const checkListing = (value, ctx) => {
   }
 };
 
-/**
- * An update may change the symbol without repeating the kind. The stored kind is
- * then unknown here, so either form is allowed — which still excludes every real
- * foreign ticker (they are neither suffixed nor numeric).
- */
+// An update may change the symbol without repeating the kind. The stored kind is
 const checkUpdatedListing = (value, ctx) => {
   if (value.symbol === undefined) return;
 
@@ -135,14 +118,7 @@ const planSchema = z
   })
   .strict();
 
-/**
- * Instrument identifiers are an allow-list, not free text.
- *
- * A ticker is an NSE/BSE listing (RELIANCE.NS, M&M.NS, BAJAJ-AUTO.NS), a Yahoo
- * index (^NSEI) or an MFAPI scheme code (118989). Anything else — path
- * separators, spaces, markup, percent escapes — is refused before it can become
- * a cache key or an upstream request.
- */
+// Instrument identifiers are an allow-list, not free text
 const SYMBOL_PATTERN = /^[A-Za-z0-9^][A-Za-z0-9.^&=-]{0,39}$/;
 
 /** A search is a company or fund name: letters, digits and ordinary name punctuation. */

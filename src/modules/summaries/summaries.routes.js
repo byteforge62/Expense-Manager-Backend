@@ -6,14 +6,7 @@ const { asyncHandler, sendSuccess } = require("../../utiles/response");
 const { summariesQuerySchema } = require("../../validations/query.validation");
 const summaries = require("./summaries.service");
 
-/**
- * Derived summary reads.
- *
- * Every response states that the payload is derived and rebuildable, so a
- * client never treats a cached aggregate as the financial record of truth.
- * Users can trigger a rebuild of their own summaries, which is also the
- * operator's repair path.
- */
+// Derived summary reads
 
 const meta = (req, extra = {}) => ({
   ...extra,

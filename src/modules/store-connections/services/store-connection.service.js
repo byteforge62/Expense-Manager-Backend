@@ -11,15 +11,7 @@ const {
   ValidationError,
 } = require("../../../errors/AppError");
 
-/**
- * Store connection service.
- *
- * A connection is bookkeeping, not a credential: it says "this user linked
- * their Amazon account label" and remembers what was imported. Orders arrive
- * through `importOrders`, which writes ordinary Purchase records, so imported
- * purchases behave exactly like manually recorded ones (analytics, filters,
- * expense links) and are deduplicated by the store's order id.
- */
+// Store connection service
 
 const roundMoney = (value) =>
   Math.round((Number(value) + Number.EPSILON) * 100) / 100;
@@ -106,13 +98,7 @@ const unlinkStoreAccount = async (connectionId, userId, context = {}) => {
   return connection;
 };
 
-/**
- * Imports store orders into the purchase log.
- *
- * Rows whose order id is already recorded are skipped, so linking a store and
- * importing the same export twice never double-counts spending. Imported rows
- * are inserted in one write; a partial failure still reports how many landed.
- */
+// Imports store orders into the purchase log
 const importStoreOrders = async (connectionId, userId, orders, context = {}) => {
   const connection = await getConnectionDocument(connectionId, userId);
   const store = findProvider(connection.provider);

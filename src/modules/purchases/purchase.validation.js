@@ -1,13 +1,7 @@
 const { z } = require("zod");
 const { objectIdSchema } = require("../../validations/common.validation");
 
-/**
- * Purchase record request contracts.
- *
- * `syncExpense` / `expenseCategoryID` control the optional financial link:
- * the purchase log always saves, and the expense is created only when the
- * client explicitly asks for it.
- */
+// Purchase record request contracts
 
 const httpUrlSchema = z
   .string()
@@ -124,10 +118,7 @@ const purchaseSummaryQuerySchema = z.object({
 
 const purchaseIdParamSchema = z.object({ id: objectIdSchema });
 
-/**
- * A saved account preference, not a per-request filter: it changes what the
- * purchase log and its analytics return until the user turns it off.
- */
+// A saved account preference, not a per-request filter: it changes what the
 const purchasePreferencesSchema = z
   .object({
     linkedStoresOnly: z.boolean(),

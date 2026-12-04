@@ -2,16 +2,7 @@ const crypto = require("crypto");
 const OutboxEventModel = require("../../models/OutboxEventModel");
 const logger = require("../logger");
 
-/**
- * In-process event bus with a MongoDB-backed outbox.
- *
- * Guarantees:
- * - Publishing never breaks the user-facing write. `emit` swallows transport
- *   failures and leaves the row for the dispatcher to retry.
- * - Delivery is at-least-once. Handlers must be idempotent.
- * - Handler failures are isolated: one failing consumer does not prevent the
- *   others from running.
- */
+// In-process event bus with a MongoDB-backed outbox
 
 const HANDLER_TIMEOUT_MS = Number(process.env.EVENT_HANDLER_TIMEOUT_MS) || 10_000;
 const MAX_ATTEMPTS = Number(process.env.EVENT_MAX_ATTEMPTS) || 5;
@@ -48,10 +39,7 @@ const register = (eventName, handler, options = {}) => {
   return id;
 };
 
-/**
- * Runs every registered handler for an event, isolating failures.
- * Returns a compact result used by the outbox dispatcher for retry decisions.
- */
+// Runs every registered handler for an event, isolating failures
 const dispatch = async (eventName, payload = {}, context = {}) => {
   const registered = handlers.get(eventName);
 
@@ -89,15 +77,7 @@ const dispatch = async (eventName, payload = {}, context = {}) => {
 const backoffMs = (attempts) =>
   Math.min(60_000, 1_000 * 2 ** Math.max(0, attempts - 1));
 
-/**
- * Publishes an event.
- *
- * The outbox row is written first (so a crash right after the financial write
- * cannot silently lose the event), then delivery is attempted immediately to
- * keep the common path fast. Any failure is retried by the dispatcher.
- *
- * Never throws.
- */
+// Publishes an event
 const emit = async (eventName, payload = {}, options = {}) => {
   const context = {
     requestId: options.requestId,

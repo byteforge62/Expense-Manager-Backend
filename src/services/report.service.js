@@ -4,19 +4,7 @@ const IncomeModel = require("../models/IncomeModel");
 const { NotFoundError } = require("../errors/AppError");
 const reportCache = require("./report.cache");
 
-/**
- * PDF report.
- *
- * The previous implementation loaded every expense and income document into
- * memory and summed them in JavaScript. Totals now come from a grouped
- * aggregation (constant memory regardless of history size) and the itemised
- * section is bounded, with an explicit note when it is cut off.
- *
- * Data resolution (`collectReportData`) is separated from rendering
- * (`writeReport`) so the controller can obtain every record *before* it
- * commits PDF headers: a user without data must get a JSON 404, not a
- * truncated attachment.
- */
+// The previous implementation loaded every expense and income document into
 const DETAIL_LIMIT = Number(process.env.REPORT_DETAIL_LIMIT) || 1000;
 
 const getTotals = async (Model, userId) => {
@@ -28,13 +16,7 @@ const getTotals = async (Model, userId) => {
   return { total: result?.total || 0, count: result?.count || 0 };
 };
 
-/**
- * Loads and validates everything the report needs.
- *
- * Throws NotFoundError when the user has no income and no expenses, which is
- * the only failure mode a caller has to handle — and it happens before any
- * response has been written.
- */
+// Loads and validates everything the report needs
 const loadReportData = async (userId) => {
   const [incomeTotals, expenseTotals] = await Promise.all([
     getTotals(IncomeModel, userId),
@@ -100,12 +82,7 @@ const writeReport = (doc, data) => {
   return doc;
 };
 
-/**
- * Collect-then-render in one call.
- *
- * Kept for callers that own the document lifecycle; the controller calls the
- * two halves directly so headers are only written once the data is valid.
- */
+// Collect-then-render in one call
 const generateReport = async (doc, userId) => {
   const data = await collectReportData(userId);
 

@@ -2,13 +2,7 @@ const crypto = require("crypto");
 
 const cache = require("../../infrastructure/cache");
 
-/**
- * Cache for purchase analytics.
- *
- * The summary runs a faceted aggregation over the whole purchase log, and the
- * dashboard asks for it on every load. Purchase writes invalidate the user's
- * entries directly because purchase mutations do not emit domain events.
- */
+// Cache for purchase analytics
 
 const PREFIX = "purchases:summary:";
 const TTL_MS = Number(process.env.PURCHASE_SUMMARY_CACHE_TTL_MS) || 30_000;

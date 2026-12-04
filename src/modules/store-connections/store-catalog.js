@@ -1,12 +1,4 @@
-/**
- * Stores FinTrack can link to.
- *
- * None of these marketplaces exposes a consumer order-history API to third
- * parties, so every entry uses the same connector: link the account label, then
- * import the order export the store itself gives the account holder. The
- * connector is data-driven, so adding a store with a real partner API later
- * only needs a new entry plus a fetcher, not a new screen.
- */
+// Stores FinTrack can link to
 const STORE_PROVIDERS = [
   {
     key: "amazon",

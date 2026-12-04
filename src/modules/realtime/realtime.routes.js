@@ -4,19 +4,7 @@ const jwt = require("jsonwebtoken");
 const { requireAuth } = require("../../middleware/auth.middleware");
 const realtime = require("./realtime.service");
 
-/**
- * SSE endpoints.
- *
- * `EventSource` cannot send an Authorization header, so the flow is:
- *   1. POST /api/realtime/token  (normal Bearer auth) -> short-lived token
- *   2. GET  /api/realtime/stream?token=...             -> SSE stream
- *
- * The stream token is deliberately narrow: 60s lifetime, its own token type
- * and audience, and it is signed with a secret derived from JWT_SECRET that no
- * other issuer uses. An API access token therefore cannot open a stream, and a
- * stream token (which travels in a URL and may end up in proxy logs) cannot be
- * replayed as an API credential.
- */
+// SSE endpoints
 
 const STREAM_TOKEN_TTL_SECONDS = 60;
 const STREAM_TOKEN_TYPE = "realtime_stream";
@@ -45,13 +33,7 @@ const signStreamToken = (userId) =>
     },
   );
 
-/**
- * Verifies a stream token.
- *
- * Throws on anything that is not a live, correctly-audienced stream token —
- * including a valid API access token, which fails both the signature check and
- * the `typ` check.
- */
+// Verifies a stream token
 const verifyStreamToken = (token) => {
   const decoded = jwt.verify(token, getStreamSecret(), {
     algorithms: ["HS256"],

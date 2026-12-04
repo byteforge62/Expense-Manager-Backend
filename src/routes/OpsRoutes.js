@@ -7,12 +7,7 @@ const { asyncHandler } = require("../utiles/response");
 const { sendSuccess } = require("../utiles/response");
 const { getRuntimeStatus } = require("../infrastructure/bootstrap");
 
-/**
- * Operational status for administrators.
- *
- * Deliberately shallow: health, job recency and queue depth. No connection
- * strings, secrets, payloads or financial data are exposed.
- */
+// Operational status for administrators
 
 const recentJobRuns = asyncHandler(async (req, res) => {
   const limit = Math.min(Number(req.query.limit) || 20, 100);

@@ -15,37 +15,20 @@ const {
   ValidationError,
 } = require("../../errors/AppError");
 
-/**
- * Investment tracking.
- *
- * A holding is the user's own record of units and average cost; the current
- * price is read from public market data at request time and never stored. All
- * advice is arithmetic on the user's ledger and the holding, not a forecast:
- * the goal planner uses a stated expected return the user can see.
- */
+// Investment tracking
 
 const round2 = (value) =>
   Math.round((Number(value) + Number.EPSILON) * 100) / 100;
 
 const OPENING_NOTE = "Opening balance";
 
-/**
- * Every total, allocation share and formatter on the portfolio is in rupees, so
- * only a quote the provider states is INR may be valued. Anything else — USD, a
- * missing currency, a rejected request — is treated as no price at all: adding
- * it would mix currencies with no conversion.
- */
+// Every total, allocation share and formatter on the portfolio is in rupees, so
 const isRupeeQuote = (quote) =>
   String(quote?.currency ?? "")
     .trim()
     .toUpperCase() === "INR";
 
-/**
- * A holding can be recorded without a full trade history. The first trade on
- * such a holding is preceded by an opening buy made from the units and average
- * cost it was created with, so replaying the ledger never silently drops the
- * position the user already had.
- */
+// A holding can be recorded without a full trade history. The first trade on
 const ensureOpeningTransaction = async (holding, userId) => {
   const existing = await InvestmentTransactionModel.countDocuments({
     userID: userId,
@@ -69,11 +52,7 @@ const ensureOpeningTransaction = async (holding, userId) => {
   });
 };
 
-/**
- * Units, average cost and the holding's start date are derived from its trades.
- * Throws if the derived position is negative, which can only happen when a
- * trade is backdated past a sale.
- */
+// Units, average cost and the holding's start date are derived from its trades
 const applyLedgerToHolding = async (holding, ledger) => {
   holding.units = ledger.units;
   holding.avgCost = ledger.avgCost;
@@ -250,12 +229,7 @@ const listTransactions = async (holdingId, userId) => {
   };
 };
 
-/**
- * Records a buy or sell and re-derives the holding.
- *
- * The ledger is replayed before anything is written, so an oversell is a 400
- * with the units actually available and leaves no partial trade behind.
- */
+// Records a buy or sell and re-derives the holding
 const addTransaction = async (holdingId, userId, data, context = {}) => {
   const holding = await getHoldingDocument(holdingId, userId);
 
@@ -309,11 +283,7 @@ const addTransaction = async (holdingId, userId, data, context = {}) => {
   };
 };
 
-/**
- * Removes a trade and re-derives the holding. Removing an early buy that a
- * later sale depended on would make the ledger oversold, so that trade is put
- * back and the request fails instead of corrupting the history.
- */
+// Removes a trade and re-derives the holding. Removing an early buy that a
 const removeTransaction = async (
   holdingId,
   transactionId,
@@ -375,12 +345,7 @@ const removeTransaction = async (
 const listHoldings = async (userId) =>
   InvestmentModel.find({ userID: userId }).sort({ createdAt: 1 }).lean();
 
-/**
- * Portfolio valuation. Quotes are requested in parallel and each holding keeps
- * its own failure: one unreachable symbol shows its cost basis with a
- * "price unavailable" marker instead of failing the whole page. Cached quotes
- * mean opening the page repeatedly costs almost nothing upstream.
- */
+// Portfolio valuation. Quotes are requested in parallel and each holding keeps
 const getPortfolio = async (userId) => {
   // One query for the user's whole ledger, grouped in memory: the page must not
   // issue a query per holding.
@@ -593,11 +558,7 @@ const allocationForHorizon = (years) => {
   ];
 };
 
-/**
- * Goal-based plan built from the user's real ledger. Every number is either
- * recorded data or an input the user supplied; the expected return is explicit
- * and the result is labelled as an estimate, not a promise.
- */
+// Goal-based plan built from the user's real ledger. Every number is either
 const planInvestment = async (userId, input) => {
   const years = Number(input.years);
   const targetAmount = Number(input.targetAmount);

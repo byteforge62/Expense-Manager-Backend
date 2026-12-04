@@ -3,22 +3,7 @@ const EVENTS = require("../../infrastructure/events/event-names");
 
 const logger = require("../../infrastructure/logger");
 
-/**
- * Server-Sent Events delivery.
- *
- * Chosen over WebSockets because the product only needs server -> client
- * notifications (one direction) and SSE works through the existing Express
- * deployment with no extra infrastructure, proxy upgrade configuration or
- * sticky sessions.
- *
- * Isolation guarantees:
- * - Connections are keyed by the authenticated user id, never by a
- *   client-supplied value.
- * - `publishToUser` writes only to that user's connections, so financial data
- *   can never cross accounts.
- * - Each connection is capped per user; the oldest is closed when the cap is
- *   exceeded, bounding memory per account.
- */
+// Server-Sent Events delivery
 
 const HEARTBEAT_MS = Number(process.env.SSE_HEARTBEAT_MS) || 25_000;
 const MAX_CONNECTIONS_PER_USER = Number(process.env.SSE_MAX_CONNECTIONS) || 5;
@@ -93,10 +78,7 @@ const removeConnection = (userId, entry) => {
   }
 };
 
-/**
- * Publishes a domain update to a single user. Never throws: a broken browser
- * connection must not fail the financial request that produced the update.
- */
+// Publishes a domain update to a single user. Never throws: a broken browser
 const publishToUser = (userId, event, data = {}) => {
   const set = connections.get(String(userId));
 
@@ -168,14 +150,7 @@ const getStats = () => ({
   heartbeatActive: Boolean(heartbeatTimer),
 });
 
-/**
- * Pushes domain changes to connected clients.
- *
- * Only user-scoped events are forwarded, and only to that user's connections.
- * Payloads carry identifiers and timestamps rather than full financial
- * records, so a client is told what changed and refetches through the normal
- * authenticated API.
- */
+// Pushes domain changes to connected clients
 const USER_SCOPED_EVENTS = [
   EVENTS.EXPENSE_CREATED,
   EVENTS.EXPENSE_UPDATED,

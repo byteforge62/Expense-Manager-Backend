@@ -2,16 +2,7 @@ const crypto = require("crypto");
 const IdempotencyKeyModel = require("../models/IdempotencyKeyModel");
 const logger = require("../infrastructure/logger");
 
-/**
- * Idempotent financial mutations.
- *
- * Opt-in: only activates when the client sends `Idempotency-Key`, so existing
- * frontend requests are unchanged.
- *
- * Replaying a completed request returns the stored status and body instead of
- * creating a second financial record. A concurrent duplicate is rejected with
- * 409 rather than silently racing.
- */
+// Idempotent financial mutations
 
 const KEY_PATTERN = /^[A-Za-z0-9._:-]{8,128}$/;
 const TTL_MS = Number(process.env.IDEMPOTENCY_TTL_MS) || 24 * 60 * 60 * 1000;

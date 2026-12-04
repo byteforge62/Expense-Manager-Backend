@@ -1,21 +1,4 @@
-/**
- * Production demo seeder.
- *
- * Creates ONE demo account and a realistic 12-month synthetic financial
- * history for it in the production database. It never runs from server.js and
- * never starts automatically on deployment.
- *
- * Safety gates (all required before any write):
- *   1. ALLOW_PRODUCTION_DEMO_SEED=true
- *   2. MONGO_URI resolves to a database named exactly "expense-prod"
- *   3. The demo account either does not exist or carries this seed's marker
- *   4. A previous successful run has not already completed
- *
- * Idempotency: a completion notification with a fixed dedupe key is written
- * last. Re-running after completion reports existing counts and writes nothing.
- * A run that fails part-way records what it created and reports it; the next
- * run refuses to duplicate records until the partial state is reviewed.
- */
+// Production demo seeder
 
 const crypto = require("crypto");
 const fs = require("fs");
@@ -520,7 +503,6 @@ const seedDemoData = async (user) => {
 
   const { incomes, expenses, months } = buildMonthlyLedger(now);
 
-  // --- Income ---
   const incomeDocs = incomes.map((record) => ({
     userID: userId,
     amount: record.amount,
@@ -530,7 +512,6 @@ const seedDemoData = async (user) => {
   const createdIncomes = await IncomeModel.insertMany(incomeDocs);
   tracker.incomes = createdIncomes.length;
 
-  // --- Expenses ---
   const expenseDocs = expenses.map((record) => ({
     userID: userId,
     categoryID: expenseCategories.get(record.category),
@@ -541,7 +522,6 @@ const seedDemoData = async (user) => {
   const createdExpenses = await ExpenseModel.insertMany(expenseDocs);
   tracker.expenses = createdExpenses.length;
 
-  // --- Budgets: current month plus the two previous months ---
   const budgetPlans = [];
   const currentMonth = new Date(
     Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1),
@@ -605,7 +585,6 @@ const seedDemoData = async (user) => {
     }
   }
 
-  // --- Bills: three settled, four pending ---
   const rentExpense = createdExpenses.find(
     (expense) =>
       expense.description === "Monthly rent" &&
@@ -665,7 +644,6 @@ const seedDemoData = async (user) => {
     tracker.bills += 1;
   }
 
-  // --- Recurring schedules (CRUD only; no execution and no external calls) ---
   const nextMonth = new Date(
     Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1),
   );
@@ -725,7 +703,6 @@ const seedDemoData = async (user) => {
     tracker.recurring += 1;
   }
 
-  // --- Investments (holdings + dated buy/sell ledger) ---
   const holdingPlans = [
     {
       kind: "STOCK",
@@ -794,7 +771,6 @@ const seedDemoData = async (user) => {
     }
   }
 
-  // --- Store connections and imported purchases ---
   const amazon = await storeConnectionService.linkStoreAccount(userId, {
     provider: "amazon",
     accountLabel: DEMO_EMAIL,
@@ -938,7 +914,6 @@ const seedDemoData = async (user) => {
     tracker.purchases += 1;
   }
 
-  // --- Notifications ---
   await welcomeService.ensureWelcomeNotification(user);
   tracker.notifications += 1;
 
@@ -1020,7 +995,6 @@ const seedDemoData = async (user) => {
     }
   }
 
-  // --- Derived summaries ---
   const summaryResult = await summariesService.rebuildAllForUser(userId);
   tracker.summaries =
     (summaryResult.daily?.periods || 0) + (summaryResult.monthly?.periods || 0);
@@ -1108,10 +1082,7 @@ const printCounts = (counts) => {
   );
 };
 
-/**
- * Runs the seeder. Returns a report object; throws on any failed guard or
- * write. The CLI wrapper owns process exit codes and disconnection.
- */
+// Runs the seeder. Returns a report object; throws on any failed guard or
 const runProductionDemoSeed = async () => {
   assertGuards();
   await connect();
@@ -1205,6 +1176,7 @@ const runProductionDemoSeed = async () => {
 
       throw new Error(
         `Seeding failed at "${error.message}". Records created by this run were rolled back; no other account's data was touched.`,
+        { cause: error },
       );
     }
 

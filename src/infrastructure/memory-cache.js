@@ -1,20 +1,6 @@
 const logger = require("./logger");
 
-/**
- * Small in-process TTL cache used for genuinely repeated read-only work
- * (category metadata, expensive analytics snapshots).
- *
- * Deliberate constraints:
- * - Never the source of truth. Every cached value can be rebuilt from MongoDB.
- * - User scoped keys, so one user's data can never be served to another.
- * - Bounded entry count; expired entries are swept lazily.
- * - A cache failure degrades to a direct computation, never to an error.
- *
- * Redis is intentionally not a dependency: this backend is deployed as a
- * single container (see Dockerfile), so a network cache would add operational
- * cost without a current need. If the service is later scaled horizontally,
- * replace this module's internals with a shared cache; callers stay unchanged.
- */
+// Small in-process TTL cache used for genuinely repeated read-only work
 
 const DEFAULT_TTL_MS = 30_000;
 const MAX_ENTRIES = 500;
@@ -102,11 +88,7 @@ const clear = () => {
   store.clear();
 };
 
-/**
- * Returns the cached value or computes, stores and returns a fresh one.
- * Loader failures are never cached and always propagate to the caller.
- * Concurrent calls for the same key await one shared load.
- */
+// Returns the cached value or computes, stores and returns a fresh one
 const getOrSet = async (key, ttlMs, loader) => {
   const cached = get(key);
 
@@ -136,10 +118,7 @@ const getOrSet = async (key, ttlMs, loader) => {
   return loading;
 };
 
-/**
- * Invalidation must never break a request: a failed invalidation only costs
- * one stale read until the TTL expires.
- */
+// Invalidation must never break a request: a failed invalidation only costs
 const safeInvalidate = (prefix) => {
   try {
     if (prefix) {

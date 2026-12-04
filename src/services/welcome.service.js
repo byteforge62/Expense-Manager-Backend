@@ -2,18 +2,7 @@ const ExpenseModel = require("../models/ExpenseModel");
 const notificationService = require("../modules/notifications/notification.service");
 const logger = require("../infrastructure/logger");
 
-/**
- * --- LOGIN WELCOME ---
- *
- * Every successful login returns a short greeting. It is also stored as an
- * in-app notification (deduplicated per user and per state), so the message
- * exists in the notification inbox and not only in the login response.
- *
- * An account with no expenses is told to add its first one; an account with
- * records gets a plain welcome-back with its expense count. Preferences are
- * honoured: if in-app delivery is off (or the greeting falls below the chosen
- * priority floor), the greeting is not stored and the login toast is skipped.
- */
+// Every successful login returns a short greeting. It is also stored as an
 
 const firstNameOf = (user) => {
   const name = String(user?.name || "").trim();

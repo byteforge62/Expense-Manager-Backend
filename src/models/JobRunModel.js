@@ -2,11 +2,7 @@ const mongoose = require("mongoose");
 
 const Schema = mongoose.Schema;
 
-/**
- * Execution history for every background job run. One document per attempt
- * batch, keyed by an optional idempotency key so a retried job cannot run the
- * same work twice.
- */
+// Execution history for every background job run. One document per attempt
 const JobRunSchema = new Schema(
   {
     name: {

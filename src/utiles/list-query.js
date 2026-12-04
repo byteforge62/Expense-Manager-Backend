@@ -1,4 +1,3 @@
-// --- Pagination primitives ---
 
 const PAGE_LIMIT_DEFAULT = 20;
 const PAGE_LIMIT_MAX = 100;
@@ -81,11 +80,7 @@ const decodeCursor = (cursor) => {
   }
 };
 
-/**
- * Keyset pagination filter for collections sorted by `date: -1, _id: -1`.
- * Keeps scanning bounded regardless of how deep the caller pages, unlike
- * skip/limit which degrades on large collections.
- */
+// Keyset pagination filter for collections sorted by date: -1, _id: -1
 const buildCursorFilter = (cursor, dateField = "date") => {
   const decoded = decodeCursor(cursor);
 
@@ -109,19 +104,7 @@ const buildNextCursor = (documents) => {
   return encodeCursor(documents[documents.length - 1]);
 };
 
-/**
- * Shared list execution for every collection.
- *
- * Two modes, both bounded:
- * - legacy: no `page`/`limit`/`cursor` supplied. Returns the full array (what
- *   the current frontend expects) but capped by LEGACY_LIST_MAX so a large
- *   account can never produce an unbounded response.
- * - paginated: offset pagination with total counts, or keyset (cursor)
- *   pagination for large activity feeds where deep offsets are expensive.
- *
- * Always projects and returns plain objects: no Mongoose document hydration,
- * no accidental population of unrelated fields.
- */
+// Shared list execution for every collection
 
 const LEGACY_LIST_MAX = Number(process.env.LEGACY_LIST_MAX) || 2000;
 

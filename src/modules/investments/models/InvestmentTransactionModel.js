@@ -1,14 +1,7 @@
 const mongoose = require("mongoose");
 const { Schema } = mongoose;
 
-/**
- * One dated buy or sell in a holding's ledger.
- *
- * A holding's units and average cost are derived from these rows, so the
- * history is the source of truth and a sale can report realized gain. Rows are
- * never edited: a mistake is corrected by removing the trade and recording it
- * again, which keeps the arithmetic reproducible.
- */
+// One dated buy or sell in a holding's ledger
 const investmentTransactionSchema = new Schema(
   {
     userID: {

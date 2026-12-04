@@ -5,13 +5,7 @@ const logger = require("../infrastructure/logger");
 
 const UPLOAD_MESSAGE = "Only JPEG, PNG, and WebP images are allowed";
 
-/**
- * Central error translator.
- *
- * Contract: always `{ success: false, message, ... }`. Internal details
- * (stack traces, Mongo errors, provider messages) never reach the client;
- * 5xx responses are logged with the request id for correlation.
- */
+// Central error translator
 const errorHandler = (err, req, res, _next) => {
   const requestId = req?.id;
   const log = req?.log || logger.child({ requestId });

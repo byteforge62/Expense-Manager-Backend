@@ -1,20 +1,7 @@
 const logger = require("../logger");
 const { runScheduledJob } = require("./job-runner");
 
-/**
- * Interval scheduler for background work.
- *
- * Replaces the previous bare `node-cron` call for financial processing:
- * - every tick goes through a leased job lock, so N instances never run the
- *   same job twice;
- * - ticks are scheduled after the previous run finishes, so slow work cannot
- *   pile up;
- * - jobs are described declaratively and can be enabled/disabled per
- *   environment (all financial automation is off by default in tests).
- *
- * UTC is used for every calendar-derived key. No user timezone is assumed:
- * the data model does not store one.
- */
+// Interval scheduler for background work
 class Scheduler {
   constructor(jobs = []) {
     this.jobs = jobs.filter((job) => job.enabled !== false);

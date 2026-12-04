@@ -1,15 +1,4 @@
-/**
- * Structured JSON logger.
- *
- * Goals:
- * - Machine-readable single-line JSON so logs can be shipped/aggregated.
- * - Stable fields: level, time, msg, plus bound context.
- * - Redaction of credentials and financial identifiers before they ever
- *   reach stdout.
- *
- * This is intentionally dependency free: the deployment target is a single
- * container and adding a logging framework gives no operational benefit.
- */
+// Structured JSON logger
 
 const LEVELS = {
   debug: 10,

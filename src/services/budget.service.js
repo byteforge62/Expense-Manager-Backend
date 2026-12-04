@@ -112,10 +112,7 @@ const getBudgetByUserId = async (userId, filter = {}) =>
     params: filter,
   });
 
-/**
- * Latest derived utilization per budget. Always labelled as derived by the
- * controller: authoritative spend lives in the expense collection.
- */
+// Latest derived utilization per budget. Always labelled as derived by the
 const getBudgetUtilization = async (userId, { budgetId } = {}) => {
   const query = { userID: userId };
 

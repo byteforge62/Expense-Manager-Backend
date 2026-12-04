@@ -10,13 +10,7 @@ const {
   escapeRegex,
 } = require("../utiles/list-query");
 
-/**
- * Income service.
- *
- * Previously every read returned the whole collection for the user with no
- * projection or ordering. Reads are now projected, sorted and bounded, and
- * writes publish domain events after the record is persisted.
- */
+// Income service
 
 const INCOME_LIST_PROJECTION = "amount source date createdAt updatedAt";
 

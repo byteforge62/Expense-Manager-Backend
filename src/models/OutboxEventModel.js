@@ -2,15 +2,7 @@ const mongoose = require("mongoose");
 
 const Schema = mongoose.Schema;
 
-/**
- * Transactional outbox.
- *
- * Domain writes and event publication cannot share a MongoDB transaction on
- * every supported deployment (a standalone mongod has no replica set), so the
- * event row is written immediately after the primary financial write and a
- * dispatcher drains it at-least-once. Consumers are idempotent, therefore
- * redelivery is safe.
- */
+// Transactional outbox
 const OutboxEventSchema = new Schema(
   {
     eventId: {

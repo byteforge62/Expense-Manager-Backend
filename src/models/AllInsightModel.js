@@ -1,9 +1,6 @@
 const mongoose = require("mongoose");
 
-/**
- * --- AI INSIGHT MODEL ---
- * Stores the results of AI analysis (spending risks, budget plans, etc.)
- */
+// Stores the results of AI analysis (spending risks, budget plans, etc.)
 
 const AllInsightSchema = new mongoose.Schema(
   {

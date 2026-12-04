@@ -2,14 +2,7 @@ const mongoose = require("mongoose");
 
 const Schema = mongoose.Schema;
 
-/**
- * Derived per-user period aggregates.
- *
- * These documents are a read-optimisation layer only. They are maintained
- * incrementally from financial events and can be rebuilt from the authoritative
- * expense/income collections at any time (see summaries.reconcile job), so a
- * lost or corrupted summary never becomes a source of truth.
- */
+// Derived per-user period aggregates
 const FinancialSummarySchema = new Schema(
   {
     userID: {
@@ -65,10 +58,7 @@ FinancialSummarySchema.index(
   { unique: true, name: "unique_financial_summary_period" },
 );
 
-/**
- * Per-category breakdown for a period, updated with $inc so concurrent writes
- * are atomic at the document level.
- */
+// Per-category breakdown for a period, updated with $inc so concurrent writes
 const CategorySummarySchema = new Schema(
   {
     userID: {

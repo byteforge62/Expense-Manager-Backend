@@ -10,21 +10,7 @@ const {
   escapeRegex,
 } = require("../utiles/list-query");
 
-/**
- * Expense service.
- *
- * Performance notes:
- * - list reads use a projection + `.lean()`; the previous implementation
- *   populated the owning user document for every row and returned unbounded
- *   results;
- * - filtering/sorting maps onto the compound indexes
- *   (userID, date, _id) and (userID, categoryID, date).
- *
- * Correctness notes:
- * - every query is scoped to the authenticated user id taken from the token,
- *   never from client input;
- * - events are published only after a successful write.
- */
+// Expense service
 
 const EXPENSE_LIST_PROJECTION =
   "categoryID amount date description createdAt updatedAt";

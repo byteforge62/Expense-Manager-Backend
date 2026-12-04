@@ -2,17 +2,7 @@ const mongoose = require("mongoose");
 
 const Schema = mongoose.Schema;
 
-/**
- * Idempotency ledger for financial mutations.
- *
- * Only used when the client sends an `Idempotency-Key` header, so existing
- * frontend behaviour is unchanged. A unique (user, key) index means a retried
- * POST/PUT/PATCH/DELETE replays the stored response instead of creating a
- * second financial record.
- *
- * A TTL index expires entries automatically; the window is intentionally short
- * (24h by default) because clients only retry within seconds or minutes.
- */
+// Idempotency ledger for financial mutations
 const IdempotencyKeySchema = new Schema(
   {
     userID: {

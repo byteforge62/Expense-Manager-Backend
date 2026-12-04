@@ -2,14 +2,7 @@ const mongoose = require("mongoose");
 
 const Schema = mongoose.Schema;
 
-/**
- * Cross-process mutual exclusion for scheduled work.
- *
- * A TTL-free lease document with a unique job name: acquisition is a single
- * atomic upsert/update, so two application instances can never execute the
- * same scheduled job concurrently. Expired leases are reclaimable, which makes
- * a crashed worker recoverable without manual intervention.
- */
+// Cross-process mutual exclusion for scheduled work
 const JobLockSchema = new Schema(
   {
     name: {

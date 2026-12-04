@@ -1,17 +1,4 @@
-/**
- * Post-deployment backfill for derived data.
- *
- * Rebuilds financial summaries for every user and marks their financial
- * intelligence state dirty so the next refresh run recomputes it.
- *
- * Safe and idempotent: it only writes derived collections, never expenses,
- * incomes, budgets, bills or transactions.
- *
- * Usage:
- *   node scripts/backfill-derived-data.js                 # summaries + analytics
- *   node scripts/backfill-derived-data.js --indexes-only   # build indexes only
- *   node scripts/backfill-derived-data.js --limit 50      # cap users processed
- */
+// Post-deployment backfill for derived data
 require("dotenv").config({ quiet: true });
 
 if (process.env.NODE_ENV === "e2e") {

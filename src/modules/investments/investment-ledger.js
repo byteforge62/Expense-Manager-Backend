@@ -1,13 +1,6 @@
 const { ValidationError } = require("../../errors/AppError");
 
-/**
- * Ledger arithmetic for a holding.
- *
- * Everything here is pure: a holding's units and average cost are the result
- * of replaying its dated trades, and realized gain is the average-cost method
- * applied at each sale. Keeping this free of the database means the arithmetic
- * can be checked directly, and the service only has to persist the result.
- */
+// Ledger arithmetic for a holding
 
 const roundTo = (value, decimals) => {
   if (!Number.isFinite(Number(value))) return 0;
@@ -28,10 +21,7 @@ const tradeDate = (transaction) => {
   return Number.isNaN(date.getTime()) ? new Date(0) : date;
 };
 
-/**
- * Trades are replayed by trade date, not by the order they were entered: a
- * backdated buy changes the average cost of every sale that follows it.
- */
+// Trades are replayed by trade date, not by the order they were entered: a
 const chronologically = (transactions) =>
   [...transactions].sort((left, right) => {
     const byDate = tradeDate(left) - tradeDate(right);
@@ -65,13 +55,7 @@ const assertTrade = (transaction) => {
   return { quantity, price };
 };
 
-/**
- * Replays a holding's trades.
- *
- * A BUY adds units and their cost. A SELL removes units at the average cost at
- * that moment, so the remaining basis stays attached to the units still held
- * and the difference against the sale price is realized gain.
- */
+// Replays a holding's trades
 const summarizeLedger = (transactions = []) => {
   let units = 0;
   let costBasis = 0;
@@ -139,11 +123,7 @@ const summarizeLedger = (transactions = []) => {
   };
 };
 
-/**
- * A holding recorded before the ledger existed has no trades. Its entered
- * units and average cost are still the user's cost basis, so they are reported
- * as an untracked ledger rather than as an empty position.
- */
+// A holding recorded before the ledger existed has no trades. Its entered
 const ledgerFor = (holding, transactions = []) => {
   if (transactions.length > 0) {
     return summarizeLedger(transactions);

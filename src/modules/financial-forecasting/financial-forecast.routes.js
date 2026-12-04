@@ -8,12 +8,7 @@ const service = require("./services/financial-forecast.service");
 const forecastCache = require("./financial-forecast.cache");
 const { createForecastSchema } = require("./financial-forecast.validation");
 
-/**
- * Financial forecasting endpoints.
- *
- * The handler is thin by design (validate -> service -> envelope), so it lives
- * with the router it belongs to instead of in a separate one-function module.
- */
+// Financial forecasting endpoints
 
 const generateForecast = asyncHandler(async (req, res) => {
   const input = {

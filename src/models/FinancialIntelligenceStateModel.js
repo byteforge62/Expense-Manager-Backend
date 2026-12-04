@@ -2,14 +2,7 @@ const mongoose = require("mongoose");
 
 const Schema = mongoose.Schema;
 
-/**
- * Latest computed financial-intelligence snapshot per user.
- *
- * Exists so recommendations gain a lifecycle (new / persisted / resolved)
- * instead of being regenerated from scratch on every request. It stores
- * derived analytics only; the authoritative financial data stays in the
- * expense/income/budget collections.
- */
+// Latest computed financial-intelligence snapshot per user
 const FinancialInsightSnapshotSchema = new Schema(
   {
     userID: {
@@ -59,11 +52,7 @@ FinancialInsightSnapshotSchema.index(
   { unique: true, name: "unique_insight_snapshot_user" },
 );
 
-/**
- * Dirty marker used to coalesce event-triggered analytics refreshes: many
- * transactions in a short window collapse into one scheduled evaluation,
- * instead of recomputing full history on every write.
- */
+// Dirty marker used to coalesce event-triggered analytics refreshes: many
 const AnalyticsRefreshStateSchema = new Schema(
   {
     userID: {

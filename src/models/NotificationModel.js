@@ -2,13 +2,7 @@ const mongoose = require("mongoose");
 
 const Schema = mongoose.Schema;
 
-/**
- * In-app notifications.
- *
- * `dedupeKey` makes creation idempotent: a unique partial index plus an upsert
- * guarantees that re-running a job (or retrying an event consumer) can never
- * produce the same alert twice for the same user.
- */
+// In-app notifications
 const NotificationSchema = new Schema(
   {
     userID: {

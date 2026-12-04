@@ -1,10 +1,5 @@
 
-/**
- * Base URL used to build absolute links (password reset).
- * Configured via CLIENT_URL; development and test fall back to the local dev
- * server. Production must configure it, so no environment's domain is ever
- * hardcoded in source.
- */
+// Base URL used to build absolute links (password reset)
 const DEFAULT_CLIENT_URL = "http://localhost:5173";
 
 const getClientBaseUrl = () => {

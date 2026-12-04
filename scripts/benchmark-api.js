@@ -91,10 +91,7 @@ const round = (value) => Math.round(value * 100) / 100;
 
 const sizeOf = (value) => Buffer.byteLength(JSON.stringify(value), "utf8");
 
-/**
- * The previous implementations, reproduced exactly, so the comparison is
- * apples to apples on the same database.
- */
+// The previous implementations, reproduced exactly, so the comparison is
 const legacy = {
   expenseList: async (userId) => {
     const docs = await ExpenseModel.find({ userID: userId })

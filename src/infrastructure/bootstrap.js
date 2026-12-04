@@ -7,12 +7,7 @@ const realtime = require("../modules/realtime/realtime.service");
 const cache = require("./cache");
 const logger = require("./logger");
 
-/**
- * Composition root for all background infrastructure.
- *
- * Started from server.js only, after the Mongo connection is established, and
- * never from app.js, so unit/API tests do not spawn timers.
- */
+// Composition root for all background infrastructure
 
 let scheduler = null;
 let started = false;
@@ -23,6 +18,16 @@ const startInfrastructure = () => {
   }
 
   registerHandlers();
+
+  // One line at startup makes the active mail transport visible in deploy logs.
+  const emailStatus = require("./email/mailer").getStatus();
+  logger.info("email.transport_selected", emailStatus);
+
+  if (process.env.NODE_ENV === "production" && emailStatus.transport === "smtp") {
+    logger.warn("email.smtp_in_production", {
+      hint: "Free Render services block SMTP ports 25/465/587. Set BREVO_API_KEY to send over HTTPS.",
+    });
+  }
 
   outboxDispatcher.start();
 

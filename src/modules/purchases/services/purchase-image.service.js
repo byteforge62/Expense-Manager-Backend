@@ -94,13 +94,7 @@ const isSafeFile = (file) =>
 const isOwnStorageKey = (key) =>
   typeof key === "string" && key.startsWith("purchases/") && key.split("/").length >= 3;
 
-/**
- * Turns a stored `imageUrl` into a freshly signed, expiring read URL.
- *
- * Only URLs that clearly belong to this API are rewritten. External product
- * images (for example a marketplace thumbnail) are returned untouched, because
- * they are not ours to sign or proxy.
- */
+// Turns a stored imageUrl into a freshly signed, expiring read URL
 const signStoredImageUrl = (imageUrl, { userId, baseUrl } = {}) => {
   if (!imageUrl || !userId || !baseUrl) {
     return imageUrl;
@@ -150,12 +144,7 @@ const signStoredImageUrl = (imageUrl, { userId, baseUrl } = {}) => {
   return `${baseUrl}/api/purchases/images/${path.basename(key)}?token=${encodeURIComponent(token)}`;
 };
 
-/**
- * Normalises an uploaded/proxied image URL before it is stored.
- *
- * The database keeps a stable, token-free reference; a new signed link is
- * minted every time the purchase is read. External URLs are stored as given.
- */
+// Normalises an uploaded/proxied image URL before it is stored
 const canonicalizeImageUrl = (imageUrl) => {
   if (!imageUrl) {
     return imageUrl;
@@ -171,10 +160,7 @@ const canonicalizeImageUrl = (imageUrl) => {
   return `/uploads/purchases/${match[1]}`;
 };
 
-/**
- * Verifies a read token and returns the storage key it authorises.
- * Throws for anything malformed, expired, forged, or not bound to `sub`.
- */
+// Verifies a read token and returns the storage key it authorises
 const verifyImageToken = (token) => {
   const decoded = jwt.verify(String(token || ""), getImageSecret(), {
     algorithms: ["HS256"],
@@ -195,11 +181,7 @@ const verifyImageToken = (token) => {
   return { userId: String(decoded.sub), key: String(decoded.key) };
 };
 
-/**
- * Reads an authorised image. Local storage wins; when the API is configured
- * with object storage the object is streamed from there, so the bucket itself
- * does not need to be public.
- */
+// Reads an authorised image. Local storage wins; when the API is configured
 const openPurchaseImage = async ({ userId, key, file }) => {
   if (
     !userId ||

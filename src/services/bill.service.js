@@ -8,15 +8,7 @@ const audit = require("../infrastructure/audit.service");
 const overviewCache = require("../modules/financial-intelligence/financial-intelligence.cache");
 const { executeListQuery, buildSort } = require("../utiles/list-query");
 
-/**
- * Bill service.
- *
- * Settlement remains an explicit user action. Nothing here marks a bill paid
- * because its due date passed; the automation layer only observes.
- *
- * The debug `console.log` calls that printed bill ownership fields were
- * removed: they leaked record identifiers to stdout on every list request.
- */
+// Bill service
 
 const BILL_LIST_PROJECTION =
   "name dueDate amount status settledExpenseId settledAt createdAt updatedAt";

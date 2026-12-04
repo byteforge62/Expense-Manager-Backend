@@ -8,10 +8,7 @@ const { idParamSchema } = require("../../validations/common.validation");
 const { notificationsListQuerySchema } = require("../../validations/query.validation");
 const notificationService = require("./notification.service");
 
-/**
- * Notifications: router plus its thin handlers. Delivery/fan-out lives in
- * notification.service.js and notification.handlers.js.
- */
+// Notifications: router plus its thin handlers. Delivery/fan-out lives in
 
 const listNotifications = asyncHandler(async (req, res) => {
   const { page, limit } = resolvePagination(req.query);

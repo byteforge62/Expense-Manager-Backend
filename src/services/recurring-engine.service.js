@@ -3,23 +3,7 @@ const ExpenseModel = require("../models/ExpenseModel");
 const IncomeModel = require("../models/IncomeModel");
 const CategoryModel = require("../models/CategoryModel");
 
-/**
- * Recurring transaction engine.
- *
- * Correctness properties (unchanged from the original implementation):
- * - an occurrence is written with an upsert behind the
- *   (userID, recurringId, recurringOccurrenceDate) unique index, so retries
- *   cannot duplicate a financial record;
- * - the schedule is advanced with a conditional update on the exact
- *   occurrence date it owned, so two workers cannot both advance it.
- *
- * Added in this revision:
- * - optional `endDate` support: after the final occurrence the schedule is
- *   deactivated instead of silently continuing forever;
- * - an observation hook so automation can publish one event per generated
- *   occurrence (summaries, notifications, live clients) without changing the
- *   returned counters.
- */
+// Recurring transaction engine
 
 const getAnchorDay = (date, schedule = {}) => {
   const anchorDay = Number(schedule.recurrenceAnchorDay);
@@ -178,10 +162,7 @@ const createOccurrence = async (recurring, occurrenceDate) => {
   );
 };
 
-/**
- * Stops a schedule that has passed its end date. Conditional on the current
- * occurrence so a concurrent worker cannot be clobbered.
- */
+// Stops a schedule that has passed its end date. Conditional on the current
 const deactivateCompletedSchedule = async (schedule, occurrenceDate) => {
   const updated = await RecurringModel.findOneAndUpdate(
     {

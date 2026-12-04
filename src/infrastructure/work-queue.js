@@ -1,14 +1,4 @@
-/**
- * Bounded concurrency mapper.
- *
- * Background jobs frequently need to touch many users/schedules. Running them
- * sequentially is slow; running them all at once can exhaust the Mongo
- * connection pool. This keeps a fixed number of in-flight operations without
- * pulling in an external queue library.
- *
- * There is no persistence here by design: durable work lives in the outbox and
- * job-run collections. This is only the executor.
- */
+// Bounded concurrency mapper
 const mapWithConcurrency = async (items, concurrency, worker) => {
   const list = Array.isArray(items) ? items : [];
   const limit = Math.max(1, Math.min(Number(concurrency) || 1, 32));

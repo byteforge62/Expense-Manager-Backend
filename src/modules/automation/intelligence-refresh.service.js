@@ -11,18 +11,7 @@ const EVENTS = require("../../infrastructure/events/event-names");
 const { mapWithConcurrency } = require("../../infrastructure/work-queue");
 const logger = require("../../infrastructure/logger");
 
-/**
- * Event-triggered intelligence refresh.
- *
- * Financial writes mark the user dirty; this job coalesces any number of
- * writes into one evaluation. That avoids recomputing full history on every
- * transaction while keeping the dashboard's analysis reasonably fresh.
- *
- * Recommendation lifecycle: recommendations are identified by the engine's
- * stable `id`. Comparing against the previous snapshot yields
- * new / persisted / resolved, which is what makes "stale" recommendations
- * disappear instead of accumulating forever.
- */
+// Event-triggered intelligence refresh
 
 const BATCH_SIZE = Number(process.env.INTELLIGENCE_REFRESH_BATCH) || 10;
 const CONCURRENCY = 3;

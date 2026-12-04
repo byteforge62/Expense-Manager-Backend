@@ -1,17 +1,7 @@
 const SystemLogModel = require("../models/SystemlogModel");
 const logger = require("./logger");
 
-/**
- * Audit trail for financial mutations.
- *
- * Audit writes are best-effort and never block or fail the mutation: losing an
- * audit row must not roll back a user's recorded expense. Failures are logged
- * with the request id so they can be alerted on.
- *
- * Only identifiers and the action are stored - never amounts, descriptions or
- * other financial content - so the log stays useful without holding personal
- * financial data.
- */
+// Audit trail for financial mutations
 const record = async ({ userID, action, description, requestId, metadata }) => {
   if (!userID || !action) {
     return;

@@ -1,14 +1,10 @@
 const mongoose = require("mongoose");
 const Schema = mongoose.Schema;
 
-/**
- * --- USER MODEL ---
- * The core entity representing a person using the platform.
- */
+// The core entity representing a person using the platform
 
 const UserSchema = new Schema(
   {
-    // --- CORE IDENTITY ---
     name: {
       type: String,
       required: true,
@@ -26,7 +22,6 @@ const UserSchema = new Schema(
       type: Number,
     },
 
-    // --- ACCESS CONTROL ---
     role: {
       type: String,
       enum: ["Admin", "User"],
@@ -37,7 +32,6 @@ const UserSchema = new Schema(
       default: true,
     },
 
-    // --- PROFILE DETAILS ---
     profilePic: {
       type: String,
       default: "",
@@ -46,7 +40,6 @@ const UserSchema = new Schema(
       type: String,
     },
 
-    // --- NOTIFICATION PREFERENCES ---
     // Additive, defaulted fields: existing users inherit the defaults with no
     // migration. Missing values are also defaulted in the notification service.
     notificationPreferences: {
@@ -89,7 +82,6 @@ const UserSchema = new Schema(
       },
     },
 
-    // --- PURCHASE PREFERENCES ---
     // Saved account-level choice. When `linkedStoresOnly` is true, the purchase
     // log, its analytics and the dashboard only receive purchases imported from
     // a linked store account. Manual entries stay stored, but are not returned.

@@ -22,17 +22,7 @@ const {
   escapeRegex,
 } = require("../../../utiles/list-query");
 
-/**
- * Purchase record service.
- *
- * Financial integration rules (the core of this module):
- * - a purchase is the authoritative record of the purchase event;
- * - at most one expense backs it (`linkedExpenseId`, unique index);
- * - editing the purchase updates that expense in place instead of adding one;
- * - deleting the purchase deletes its expense, so no orphan spend remains;
- * - the optional link is written after the purchase exists, so a failure can
- *   never leave an expense pointing at a missing purchase.
- */
+// Purchase record service
 
 const roundMoney = (value) =>
   Math.round((Number(value) + Number.EPSILON) * 100) / 100;
@@ -57,14 +47,7 @@ const buildExpenseDescription = (purchase) => {
   return parts.join(" · ");
 };
 
-/**
- * Resolves the expense category a purchase should be booked under.
- *
- * An explicit id always wins. Otherwise the purchase's own category label is
- * matched against existing expense categories, then a conventional
- * "Purchases"/"Shopping" category, then any expense category. No category is
- * created here: categories are global admin-managed data.
- */
+// Resolves the expense category a purchase should be booked under
 const resolveExpenseCategory = async (purchase, expenseCategoryID) => {
   if (expenseCategoryID) {
     const category = await CategoryModel.findOne({
@@ -115,11 +98,7 @@ const getPurchaseDocument = async (purchaseId, userId) => {
   return purchase;
 };
 
-/**
- * Creates the linked expense for a purchase. Returns the expense id, or null
- * with a human-readable warning when the purchase has no expense category
- * available. Never throws: the purchase itself must still be saved.
- */
+// Creates the linked expense for a purchase. Returns the expense id, or null
 const linkExpense = async (purchase, expenseCategoryID, userId, context) => {
   const category = await resolveExpenseCategory(purchase, expenseCategoryID);
 
@@ -392,11 +371,7 @@ const updatePurchase = async (purchaseId, data, userId, context = {}) => {
   return { purchase: purchase.toObject(), warnings };
 };
 
-/**
- * Deletes the expense behind a purchase and clears the link.
- * The link is cleared first: if the expense delete fails the purchase is
- * unlinked (no duplicate spend), and the orphan is logged for follow-up.
- */
+// Deletes the expense behind a purchase and clears the link
 const removeLinkedExpense = async (purchase, userId, context) => {
   const expenseId = purchase.linkedExpenseId;
 
@@ -462,12 +437,7 @@ const deletePurchase = async (purchaseId, userId, context = {}) => {
   return purchase;
 };
 
-/**
- * Purchase analytics, computed once on the server with a single aggregation.
- *
- * The frontend renders these numbers as-is, so purchase totals on the page,
- * on the dashboard and in reports cannot drift apart.
- */
+// Purchase analytics, computed once on the server with a single aggregation
 const computePurchaseSummary = async (userId, filter = {}, options = {}) => {
   // The same filter builder as the list keeps analytics and the visible rows
   // describing the same set of purchases.
@@ -587,13 +557,7 @@ const getPurchaseSummary = async (userId, filter = {}, options = {}) =>
     computePurchaseSummary(userId, filter, options),
   );
 
-/**
- * Saved purchase preferences.
- *
- * Stored on the user document so the choice follows the account across
- * browsers. Read in the same auth lookup that guards every request, so turning
- * the filter on does not add a query to each purchase read.
- */
+// Saved purchase preferences
 const getPurchasePreferences = async (userId) => {
   const user = await UserModel.findById(userId)
     .select("purchasePreferences")

@@ -1,13 +1,6 @@
 const multer = require("multer");
 
-/**
- * Profile-image upload pipeline.
- *
- * Multer accepts the file into memory, `validateImageSignature` then confirms
- * the bytes really are the image type the client claimed, and the user service
- * streams the buffer to object storage. Keeping both steps together means the
- * accepted mime types and the checked magic numbers can never drift apart.
- */
+// Profile-image upload pipeline
 
 const allowedMimeTypes = ["image/jpeg", "image/png", "image/webp"];
 

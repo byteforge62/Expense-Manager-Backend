@@ -3,12 +3,7 @@ const { NotFoundError, ForbiddenError } = require("../errors/AppError");
 const audit = require("../infrastructure/audit.service");
 const { executeListQuery, buildSort } = require("../utiles/list-query");
 
-/**
- * Recurring schedule management.
- *
- * Execution itself lives in the automation layer; this service only owns CRUD
- * and the recurrence anchors that keep month-end and leap-year dates stable.
- */
+// Recurring schedule management
 
 const RECURRING_LIST_PROJECTION =
   "title amount category type frequency nextDate recurrenceAnchorDay recurrenceAnchorMonth isActive endDate createdAt updatedAt";

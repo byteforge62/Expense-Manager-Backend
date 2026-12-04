@@ -2,12 +2,7 @@ const { RULE_DEFINITIONS } = require("./rule-definitions");
 const { z } = require("zod");
 const { roundMoney } = require("../utils/statistics");
 
-/**
- * Rule configuration overrides supplied by the caller.
- *
- * Validated here, next to the evaluator that consumes them, so a rule can
- * never run on a half-typed configuration object.
- */
+// Rule configuration overrides supplied by the caller
 const ruleConfigurationSchema = z
   .object({
     budgetUtilization: z

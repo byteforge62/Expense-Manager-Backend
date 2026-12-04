@@ -46,24 +46,7 @@ const DEFAULT_PROFILE = path.join(__dirname, "..", ".store-sync", "chrome-profil
 const POLL_MS = 2000;
 const IMPORT_BATCH = 200;
 
-/**
- * Per-store detection hints.
- *
- * Every store renders its order history differently, but they all print an
- * order id somewhere: as text ("Order ID: 123…"), as a data attribute, or in
- * the link to the order details. The page reader stays heuristic and falls
- * back to those generic signals, while these profiles add the formats and
- * container hooks that make each store's cards read reliably.
- *
- * - `orderIdPatterns`   strict id formats known for the store
- * - `orderLinkPatterns` id captured from an order-details href
- * - `cardSelectors`     containers that hold one order
- * - `titleSelectors`    product-name elements inside a card
- * - `idSelectors`       elements that print the order id
- * - `yearFilter`        store pages by `timeFilter=year-YYYY` (Amazon only)
- *
- * Adding a store later is one entry here plus its catalog line.
- */
+// Per-store detection hints
 const STORE_PROFILES = {
   amazon: {
     orderIdPatterns: ["\\b\\d{3}-\\d{7}-\\d{7}\\b"],
@@ -195,10 +178,7 @@ const BOOLEAN_FLAGS = new Set(["dry-run", "headless", "help", "fetch-only", "jso
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/**
- * In `--json` mode stdout carries one JSON document and nothing else, so the
- * progress prose is redirected to stderr.
- */
+// In --json mode stdout carries one JSON document and nothing else, so the
 let jsonMode = false;
 
 const log = (message) =>
@@ -337,13 +317,7 @@ const resolveConnection = async (apiOrigin, token, store, accountLabel) => {
   return created;
 };
 
-/**
- * Runs inside the store page. Finds order cards from the id each card prints
- * (or carries as an attribute), then reads the product name, price, quantity
- * and date out of that card. Deliberately heuristic: stores restyle their order
- * pages often, and a wrong selector should degrade to "nothing found" rather
- * than import a malformed purchase.
- */
+// Runs inside the store page. Finds order cards from the id each card prints
 const extractOrdersInPage = (config) => {
   const { document } = globalThis;
   const body = document.body;
@@ -419,11 +393,7 @@ const extractOrdersInPage = (config) => {
     "shipped",
   ]);
 
-  /**
-   * Accepts a value only when it plausibly is an order number. Everything else
-   * (a route word, a month, a status, a placeholder attribute) is dropped, so
-   * an unrecognised card yields no purchase instead of a fake shared id.
-   */
+  // Accepts a value only when it plausibly is an order number. Everything else
   const orderIdValue = (value) => {
     const raw = clean(value)
       .replace(/^[#:\s]+/, "")
@@ -1016,12 +986,7 @@ const waitForDevTools = async (port, timeoutMs = 30000) => {
   );
 };
 
-/**
- * Chrome briefly exposes an `about:blank` tab before the requested page
- * navigates, so the store's own tab is waited for instead of grabbing the first
- * one. A redirect (for example to a sign-in host) still falls back to whatever
- * page Chrome ended up on.
- */
+// Chrome briefly exposes an about:blank tab before the requested page
 const findPageTarget = async (port, wantedUrl, timeoutMs = 20000) => {
   const wantedHost = (() => {
     try {
@@ -1218,10 +1183,7 @@ const main = async () => {
       idSelectors: profile.idSelectors || [],
     };
 
-    /**
-     * Reads the order cards the current page shows, scrolling while the page
-     * lazily renders more. Resolves to [] when nothing appears in time.
-     */
+    // Reads the order cards the current page shows, scrolling while the page
     const collect = async (waitMs, scrollLimit) => {
       const startAt = Date.now();
       const deadline = startAt + waitMs;

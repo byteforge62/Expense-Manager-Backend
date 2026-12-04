@@ -1,12 +1,6 @@
 const ProcessedEventModel = require("../../models/ProcessedEventModel");
 
-/**
- * Wraps a consumer so it executes at most once per (event, consumer).
- *
- * If the consumer throws, the ledger row is removed so the event can be
- * retried. Consumers must therefore be either idempotent or transactional
- * within themselves; the summary/budget handlers use atomic $inc upserts.
- */
+// Wraps a consumer so it executes at most once per (event, consumer)
 const runOnce = async (consumer, eventId, fn) => {
   if (!eventId) {
     // Events emitted synchronously without a persisted id are best-effort.

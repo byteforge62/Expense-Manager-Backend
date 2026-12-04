@@ -3,13 +3,7 @@ const events = require("../../infrastructure/events/event-bus");
 const EVENTS = require("../../infrastructure/events/event-names");
 const logger = require("../../infrastructure/logger");
 
-/**
- * Maps domain events to in-app notifications.
- *
- * Dedupe keys are derived from the identity of the underlying condition (bill,
- * budget period, recurring occurrence) so replayed events and repeated job runs
- * never duplicate an alert for an unchanged situation.
- */
+// Maps domain events to in-app notifications
 
 const budgetPriority = (percent) => {
   if (percent >= 100) return "critical";

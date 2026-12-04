@@ -1,22 +1,7 @@
 const local = require("./memory-cache");
 const logger = require("./logger");
 
-/**
- * Shared cache layer.
- *
- * Redis is the L2 cache used across every server instance; the existing bounded
- * in-process cache stays as L1 and as the fallback when REDIS_URL is absent or
- * Redis is temporarily unreachable. Every value is derived and rebuildable, so
- * a cache failure only costs a recomputation, never correctness.
- *
- * Key rules:
- * - keys are namespaced with REDIS_KEY_PREFIX (default fintrack:cache:);
- * - every cached entry has a TTL;
- * - user-scoped keys include the user id, so cross-user reuse is impossible.
- *
- * Tests run without Redis (NODE_ENV=test) and keep using the in-memory cache,
- * so the existing deterministic cache tests do not require a Redis server.
- */
+// Shared cache layer
 
 const REDIS_URL = String(process.env.REDIS_URL || "").trim();
 const KEY_PREFIX = String(process.env.REDIS_KEY_PREFIX || "fintrack:cache:").trim();
@@ -266,11 +251,7 @@ const clear = () => {
 
 const inFlight = new Map();
 
-/**
- * Returns the cached value or computes it once. L1 is checked first, then
- * Redis (so a new instance can reuse another instance's result), then the
- * loader. Concurrent callers share one load. Failed loads are never cached.
- */
+// Returns the cached value or computes it once. L1 is checked first, then
 const getOrSet = async (key, ttlMs, loader) => {
   const cached = local.get(key);
 

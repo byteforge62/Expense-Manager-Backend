@@ -2,12 +2,7 @@ const CategoryModel = require("../models/CategoryModel");
 const { ConflictError, NotFoundError } = require("../errors/AppError");
 const cache = require("../infrastructure/cache");
 
-/**
- * Category metadata is global, read on nearly every page and written rarely,
- * which makes it the one safe cache candidate in this codebase. The cache is
- * invalidated on every write and expires quickly, so a stale category name can
- * never outlive a minute.
- */
+// Category metadata is global, read on nearly every page and written rarely
 const CATEGORY_CACHE_KEY = "categories:all";
 const CATEGORY_CACHE_TTL_MS = 60_000;
 

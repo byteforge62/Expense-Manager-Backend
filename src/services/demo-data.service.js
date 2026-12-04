@@ -9,24 +9,7 @@ const BillModel = require("../models/BillModel");
 const RecurringModel = require("../models/RecurringModel");
 const logger = require("../infrastructure/logger");
 
-/**
- * --- DEVELOPMENT DEMO WORKSPACE ---
- *
- * Creates the two accounts the project is explored with and fills the normal
- * user's ledger with believable records, so every page (overview, expenses,
- * income, budgets, bills, recurring, reports, forecast) has something real to
- * render. Purchases are deliberately not seeded: that list only ever holds
- * records imported from the user's own store accounts.
- *
- * Safe to run on every server start:
- * - accounts are upserted by email and their passwords are only re-hashed when
- *   the required demo password no longer matches;
- * - the ledger is only seeded when the demo user has no expenses, so restarts
- *   never duplicate records.
- *
- * Never runs in production, test or e2e environments, and can be switched off
- * with SEED_DEMO_DATA=false.
- */
+// Creates the two accounts the project is explored with and fills the normal
 
 const BCRYPT_ROUNDS = 10;
 
@@ -348,10 +331,7 @@ const seedDemoDataForUser = async (userId) => {
   };
 };
 
-/**
- * Ensures both demo accounts exist and the normal user has a demo ledger.
- * `reset` is only used by the manual CLI script.
- */
+// Ensures both demo accounts exist and the normal user has a demo ledger
 const seedDemoWorkspace = async ({ reset = false } = {}) => {
   const accounts = [];
 
@@ -380,10 +360,7 @@ const seedDemoWorkspace = async ({ reset = false } = {}) => {
   };
 };
 
-/**
- * Called from server.js after the database connection is ready. It never
- * throws: a seed failure must not stop the API from starting.
- */
+// Called from server.js after the database connection is ready. It never
 const seedDemoWorkspaceOnStartup = async () => {
   const environment = process.env.NODE_ENV || "development";
 

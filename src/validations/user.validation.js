@@ -1,11 +1,6 @@
 const { z } = require("zod");
 
-/**
- * Request schemas for the account/auth endpoints.
- *
- * The password policy lives in one place so signup and password reset cannot
- * drift apart, and so a reset can never be weaker than the original rule.
- */
+// Request schemas for the account/auth endpoints
 const PASSWORD_RULE = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).+$/;
 
 const passwordSchema = z
@@ -63,10 +58,7 @@ const updateUserSchema = z
     "At least one valid field is required",
   );
 
-/**
- * In-session password change. Requires the current password, and the new one
- * must satisfy the same policy as signup and reset.
- */
+// In-session password change. Requires the current password, and the new one
 const changePasswordSchema = z
   .object({
     currentPassword: z.string().min(1, "Current password is required"),
@@ -74,21 +66,14 @@ const changePasswordSchema = z
   })
   .strict();
 
-/**
- * Password-reset request. Strict so extra fields cannot smuggle state, and the
- * email is normalized exactly like login/signup.
- */
+// Password-reset request. Strict so extra fields cannot smuggle state, and the
 const forgotPasswordSchema = z
   .object({
     email: emailSchema,
   })
   .strict();
 
-/**
- * Password-reset completion. The token shape is only length-checked here: it is
- * never echoed back, and unknown/expired/used tokens all produce the same
- * rejection from the service layer.
- */
+// Password-reset completion. The token shape is only length-checked here: it is
 const resetPasswordSchema = z
   .object({
     token: z

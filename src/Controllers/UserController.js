@@ -119,10 +119,7 @@ const UploadProfilePic = asyncHandler(async (req, res) => {
     )
 });
 
-/**
- * Always answered with the same message and status, whether or not the email
- * belongs to an account. Nothing about the outcome is echoed back.
- */
+// Always answered with the same message and status, whether or not the email
 const FORGOT_PASSWORD_MESSAGE =
   "If an account exists for that email, a password reset link has been sent";
 

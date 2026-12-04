@@ -5,19 +5,7 @@ const events = require("../../infrastructure/events/event-bus");
 const EVENTS = require("../../infrastructure/events/event-names");
 const logger = require("../../infrastructure/logger");
 
-/**
- * Recurring transaction automation.
- *
- * The money-moving work stays in `recurring-engine.service` (already atomic and
- * idempotent: an occurrence is upserted behind a unique index and the schedule
- * is advanced with a conditional update). This module adds the automation
- * concerns around it: publishing one event per generated occurrence so
- * summaries, notifications and connected clients stay in sync, and reporting
- * failures per schedule instead of silently skipping them.
- *
- * Dedupe key per occurrence means a retried run cannot emit the same event
- * twice even if the engine is invoked again.
- */
+// Recurring transaction automation
 
 const dateKey = (date) => new Date(date).toISOString();
 

@@ -3,13 +3,7 @@ const events = require("../../infrastructure/events/event-bus");
 const EVENTS = require("../../infrastructure/events/event-names");
 const logger = require("../../infrastructure/logger");
 
-/**
- * Coalescing consumers.
- *
- * A financial write marks the user's analytics dirty instead of triggering a
- * full-history recomputation inside the request. The scheduled
- * `intelligence.refresh` job then evaluates each dirty user once.
- */
+// Coalescing consumers
 
 const markUserDirty = async (payload) => {
   if (!payload?.userId) {

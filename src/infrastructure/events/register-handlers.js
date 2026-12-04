@@ -10,12 +10,7 @@ const logger = require("../logger");
 
 let registered = false;
 
-/**
- * Registers all consumers exactly once per process.
- *
- * Order is not significant: the outbox guarantees delivery, and each consumer
- * is independent and idempotent.
- */
+// Registers all consumers exactly once per process
 const registerHandlers = () => {
   if (registered) {
     return;

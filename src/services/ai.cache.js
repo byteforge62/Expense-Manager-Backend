@@ -2,14 +2,7 @@ const cache = require("../infrastructure/cache");
 const events = require("../infrastructure/events/event-bus");
 const EVENTS = require("../infrastructure/events/event-names");
 
-/**
- * Cache for the derived AI analyses shown on the dashboard.
- *
- * These calls are the most expensive reads in the application (external model
- * inference), and the same user asking for the same analysis twice within a
- * few minutes should not spend a second request. Financial writes invalidate
- * the user's entries immediately; the TTL bounds staleness for direct edits.
- */
+// Cache for the derived AI analyses shown on the dashboard
 
 const PREFIX = "ai:";
 const TTL_MS = Number(process.env.AI_CACHE_TTL_MS) || 5 * 60_000;

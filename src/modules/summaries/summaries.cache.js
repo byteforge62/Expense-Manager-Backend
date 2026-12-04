@@ -2,13 +2,7 @@ const cache = require("../../infrastructure/cache");
 const events = require("../../infrastructure/events/event-bus");
 const EVENTS = require("../../infrastructure/events/event-names");
 
-/**
- * Cache for derived summary reads.
- *
- * Summaries are rebuilt by event consumers, so the cache is dropped whenever a
- * financial event touches the user. Keys include the user id and the full
- * query window, and the TTL bounds staleness for a manual database edit.
- */
+// Cache for derived summary reads
 
 const PREFIX = "summaries:";
 const TTL_MS = Number(process.env.SUMMARIES_CACHE_TTL_MS) || 30_000;

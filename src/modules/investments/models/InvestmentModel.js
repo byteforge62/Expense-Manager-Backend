@@ -1,13 +1,7 @@
 const mongoose = require("mongoose");
 const { Schema } = mongoose;
 
-/**
- * A holding in the user's paper portfolio.
- *
- * FinTrack never places an order: a holding records what the user already
- * owns (units and average cost), and live prices are read from public market
- * data. Money stays in the ledger; this is tracking, not brokerage.
- */
+// A holding in the user's paper portfolio
 const investmentSchema = new Schema(
   {
     userID: {

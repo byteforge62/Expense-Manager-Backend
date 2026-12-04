@@ -14,11 +14,7 @@ const {
   purchaseIdParamSchema,
 } = require("./purchase.validation");
 
-/**
- * Purchase intelligence endpoints: tracked products, URL import and the
- * affordability analysis. Handlers are one-line service calls, so they live
- * with the router; the affordability rules stay in domain/.
- */
+// Purchase intelligence endpoints: tracked products, URL import and the
 
 const createProduct = asyncHandler(async (req, res) => {
   const product = await service.createProduct(req.body, req.user.id);
