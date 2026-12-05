@@ -5,7 +5,7 @@
 | Message | Trigger | Notes |
 | --- | --- | --- |
 | Welcome | Account creation | Branded HTML + plain text, logo attached inline |
-| Password reset | `POST /user/forgotpassword` | Link valid 30 min, single use |
+| Password reset | `POST /user/forgotpassword` | Branded HTML + plain text, inline logo, 30 min single-use link |
 
 Everything else in the product is an **in-app** notification. The only outbound mail is
 these two, and both respect the account email consent flags.
@@ -85,8 +85,8 @@ Recipients, links and tokens are never logged.
 - escaped first name, dashboard/settings/login links built from `CLIENT_URL`;
 - no remote images, so nothing is blocked by default.
 
-The reset email is built inline in the mailer (subject, HTML and text) and contains the
-absolute link `${getClientBaseUrl()}/reset-password/<token>`.
+The reset email lives in `templates/reset-password.template.js` and contains the absolute
+link `${getClientBaseUrl()}/reset-password/<token>`.
 
 ## 5. Adding a message
 

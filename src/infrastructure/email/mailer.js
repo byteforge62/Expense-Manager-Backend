@@ -3,13 +3,16 @@ const path = require("path");
 const nodemailer = require("nodemailer");
 const logger = require("../logger");
 const { buildWelcomeEmail } = require("./templates/welcome.template");
+const {
+  buildPasswordResetEmail,
+} = require("./templates/reset-password.template");
 
-const WELCOME_LOGO_PATH = path.join(
+const EMAIL_LOGO_PATH = path.join(
   __dirname,
   "../../assets/email/fintrack-mark.png",
 );
 // Brevo inlines an image when the cid matches the attachment's file name.
-const WELCOME_LOGO_NAME = "fintrack-mark.png";
+const EMAIL_LOGO_NAME = "fintrack-mark.png";
 
 const BREVO_API_URL = "https://api.brevo.com/v3/smtp/email";
 const EMAIL_TIMEOUT_MS = Number(process.env.EMAIL_TIMEOUT_MS) || 10_000;
@@ -221,47 +224,25 @@ const deliver = async ({
   await withDeadline(send, EMAIL_TIMEOUT_MS);
 };
 
-const buildText = ({ name, resetUrl, expiresInMinutes }) =>
-  [
-    `Hi ${name || "there"},`,
-    "",
-    "We received a request to reset the password for your Fintrack account.",
-    `Open this link to choose a new password (valid for ${expiresInMinutes} minutes):`,
-    "",
-    resetUrl,
-    "",
-    "If you did not ask for this, you can ignore this email: your password will not change.",
-  ].join("\n");
-
-const buildHtml = ({ name, resetUrl, expiresInMinutes }) => `
-  <div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;line-height:1.6;color:#1f2937">
-    <h2 style="margin:0 0 12px">Reset your Fintrack password</h2>
-    <p>Hi ${name || "there"},</p>
-    <p>We received a request to reset the password for your Fintrack account.</p>
-    <p>
-      <a href="${resetUrl}" style="display:inline-block;padding:12px 20px;border-radius:8px;background:#1976d2;color:#fff;text-decoration:none;font-weight:600">
-        Choose a new password
-      </a>
-    </p>
-    <p style="font-size:13px;color:#6b7280">
-      This link is valid for ${expiresInMinutes} minutes and can be used once.
-      If you did not ask for this, you can ignore this email.
-    </p>
-  </div>
-`;
-
 const sendPasswordResetEmail = async ({
   to,
   name,
   resetUrl,
   expiresInMinutes = 30,
 }) => {
+  const { subject, html, text } = buildPasswordResetEmail({
+    name,
+    resetUrl,
+    expiresInMinutes,
+  });
+
   await deliver({
     to,
     toName: name,
-    subject: "Reset your Fintrack password",
-    text: buildText({ name, resetUrl, expiresInMinutes }),
-    html: buildHtml({ name, resetUrl, expiresInMinutes }),
+    subject,
+    text,
+    html,
+    attachments: [{ name: EMAIL_LOGO_NAME, path: EMAIL_LOGO_PATH }],
   });
 
   logger.info("email.password_reset_sent");
@@ -277,7 +258,7 @@ const sendWelcomeEmail = async ({ to, name, appUrl }) => {
     subject,
     text,
     html,
-    attachments: [{ name: WELCOME_LOGO_NAME, path: WELCOME_LOGO_PATH }],
+    attachments: [{ name: EMAIL_LOGO_NAME, path: EMAIL_LOGO_PATH }],
   });
 
   logger.info("email.welcome_sent");
