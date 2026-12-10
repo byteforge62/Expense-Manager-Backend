@@ -1,5 +1,5 @@
-const { sendSuccess } = require("../utiles/response");
-const { asyncHandler } = require("../utiles/response");
+const { sendSuccess } = require("../utils/response");
+const { asyncHandler } = require("../utils/response");
 const UserService = require("../services/user.service");
 
 const getCookieOptions = () => {

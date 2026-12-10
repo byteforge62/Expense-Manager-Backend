@@ -1,5 +1,5 @@
 const routes = require("express").Router();
-const IncomeController = require("../Controllers/IncomeController");
+const IncomeController = require("../controllers/income.controller");
 const { requireAuth, requireRole } = require("../middleware/auth.middleware");
 const validate = require("../middleware/validate.middleware");
 const idempotency = require("../middleware/idempotency.middleware");

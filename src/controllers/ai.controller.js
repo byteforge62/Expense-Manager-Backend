@@ -1,5 +1,5 @@
-const { asyncHandler } = require("../utiles/response");
-const { sendSuccess } = require("../utiles/response");
+const { asyncHandler } = require("../utils/response");
+const { sendSuccess } = require("../utils/response");
 const AIService = require("../services/ai.service");
 
 const askAI = asyncHandler(async (req, res) => {

@@ -6,9 +6,9 @@ const {
   buildCursorFilter,
   buildNextCursor,
   clampLimit,
-} = require("../../src/utiles/list-query");
+} = require("../../src/utils/list-query");
 
-const { executeListQuery, buildSort, escapeRegex } = require("../../src/utiles/list-query");
+const { executeListQuery, buildSort, escapeRegex } = require("../../src/utils/list-query");
 
 describe("pagination helpers", () => {
   test("clamps limit to the hard maximum", () => {

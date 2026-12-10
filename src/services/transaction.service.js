@@ -6,7 +6,7 @@ const {
   buildSort,
   buildDateRangeFilter,
   escapeRegex,
-} = require("../utiles/list-query");
+} = require("../utils/list-query");
 
 const TRANSACTION_LIST_PROJECTION = "type amount date description createdAt";
 

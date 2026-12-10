@@ -4,7 +4,7 @@ const rateLimit = require("express-rate-limit");
 const { requireAuth } = require("../../middleware/auth.middleware");
 const { ForbiddenError } = require("../../errors/AppError");
 const validate = require("../../middleware/validate.middleware");
-const { asyncHandler, sendSuccess } = require("../../utiles/response");
+const { asyncHandler, sendSuccess } = require("../../utils/response");
 
 const service = require("./services/store-connection.service");
 const storeFetch = require("./services/store-fetch.service");

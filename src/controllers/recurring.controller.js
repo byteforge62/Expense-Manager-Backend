@@ -1,6 +1,6 @@
-const { asyncHandler } = require("../utiles/response");
+const { asyncHandler } = require("../utils/response");
 const RecurringService = require("../services/recurring.service");
-const { sendSuccess } = require("../utiles/response");
+const { sendSuccess } = require("../utils/response");
 
 const createRecurring = asyncHandler(async (req, res) => {
   const recurring = await RecurringService.createRecurring(

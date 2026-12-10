@@ -6,7 +6,7 @@
 app.js                 Express composition (middleware, routes, 404, error handler)
 server.js              Process lifecycle (env, Mongo, indexes, cache, jobs, listen)
 src/routes/            URL → middleware → controller
-src/Controllers/       HTTP concerns: read req, call service, send response
+src/controllers/       HTTP concerns: read req, call service, send response
 src/services/          Business rules for the core finance domains
 src/models/            Mongoose schemas and indexes
 src/modules/<domain>/  Self-contained domains with their own routes/services/engines
@@ -14,7 +14,7 @@ src/middleware/        auth, validation, CSRF, idempotency, upload, errors
 src/infrastructure/    cache, logger, events, jobs, email, audit, bootstrap
 src/config/            env validation, CORS allowlist, S3 client
 src/validations/       Zod schemas
-src/utiles/            response helpers, list-query parsing
+src/utils/            response helpers, list-query parsing
 ```
 
 Two styles coexist deliberately:
@@ -98,7 +98,7 @@ sequenceDiagram
 
 ## 5. Response contracts
 
-Success (`src/utiles/response.js`):
+Success (`src/utils/response.js`):
 
 ```json
 { "success": true, "message": "…", "data": { }, "meta": { } }

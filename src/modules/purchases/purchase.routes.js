@@ -4,7 +4,7 @@ const { requireAuth } = require("../../middleware/auth.middleware");
 const validate = require("../../middleware/validate.middleware");
 const idempotency = require("../../middleware/idempotency.middleware");
 const { upload, validateImageSignature } = require("../../middleware/upload.middleware");
-const { asyncHandler, sendSuccess } = require("../../utiles/response");
+const { asyncHandler, sendSuccess } = require("../../utils/response");
 
 const service = require("./services/purchase.service");
 const {

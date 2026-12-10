@@ -1,6 +1,6 @@
-const { asyncHandler } = require("../utiles/response");
+const { asyncHandler } = require("../utils/response");
 const BillService = require("../services/bill.service");
-const { sendSuccess } = require("../utiles/response");
+const { sendSuccess } = require("../utils/response");
 
 const AddBill = asyncHandler(async (req, res) => {
   const bill = await BillService.addBill(req.body, req.user.id, {

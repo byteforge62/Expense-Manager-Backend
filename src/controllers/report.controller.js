@@ -1,5 +1,5 @@
 const PDFDocument = require("pdfkit");
-const { asyncHandler } = require("../utiles/response");
+const { asyncHandler } = require("../utils/response");
 const ReportService = require("../services/report.service");
 
 const generateReport = asyncHandler(async (req, res) => {

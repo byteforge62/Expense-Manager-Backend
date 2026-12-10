@@ -12,7 +12,7 @@ const {
   detectSavingOpportunities,
   getFinancialHealthScore,
   getAllInsights,
-} = require("../Controllers/aiController");
+} = require("../controllers/ai.controller");
 
 // Chat payload validation (single consumer: this router).
 const askAISchema = z

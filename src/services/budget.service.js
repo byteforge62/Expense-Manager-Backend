@@ -3,7 +3,7 @@ const BudgetUtilizationModel = require("../models/BudgetUtilizationModel");
 const { NotFoundError, ForbiddenError } = require("../errors/AppError");
 const audit = require("../infrastructure/audit.service");
 const overviewCache = require("../modules/financial-intelligence/financial-intelligence.cache");
-const { executeListQuery, buildSort } = require("../utiles/list-query");
+const { executeListQuery, buildSort } = require("../utils/list-query");
 
 const BUDGET_LIST_PROJECTION =
   "categoryID amount description start_date end_date createdAt updatedAt";

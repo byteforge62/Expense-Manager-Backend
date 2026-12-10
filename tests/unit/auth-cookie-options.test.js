@@ -7,7 +7,7 @@ const UserService = require("../../src/services/user.service");
 const {
   LoginUser,
   RefreshToken,
-} = require("../../src/Controllers/UserController");
+} = require("../../src/controllers/user.controller");
 
 /**
  * The frontend and API are separate sites in production (Vercel → Render), so

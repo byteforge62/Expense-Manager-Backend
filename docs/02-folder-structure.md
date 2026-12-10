@@ -30,10 +30,10 @@ Expense-Manager-Backend/
 | Path | Responsibility |
 | --- | --- |
 | `routes/` | One router per classic resource, mounted in `app.js` |
-| `Controllers/` | Request/response handling; calls services |
+| `controllers/` | Request/response handling; calls services |
 | `middleware/` | `auth` (JWT + roles), `csrf`, `validate` (Zod), `idempotency`, `upload` (Multer + signature check), `error`, `request-context` |
 | `validations/` | Zod schemas: `user`, `financial`, `common` (id param), `query` (list filters) |
-| `utiles/` | `response.js` (`sendSuccess`, `sendError`, `asyncHandler`), `list-query.js` |
+| `utils/` | `response.js` (`sendSuccess`, `sendError`, `asyncHandler`), `list-query.js` |
 
 ### Domain
 
@@ -101,7 +101,7 @@ Jest suites plus `setup.js`, which:
 
 ## Naming notes
 
-- `Controllers/ExepenseController.js` and `utiles/` keep their original (misspelled)
-  names; dozens of imports depend on them.
+- Classic resources follow one convention: `controllers/<name>.controller.js`,
+  `routes/<name>.routes.js`, `services/<name>.service.js`, `models/<Name>Model.js`.
 - `models/*Model.js` files each export one Mongoose model.
 - Module folders follow `*.routes.js`, `*.service.js`, `*.validation.js`, `*.cache.js`.

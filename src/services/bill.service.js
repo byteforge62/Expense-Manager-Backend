@@ -6,7 +6,7 @@ const events = require("../infrastructure/events/event-bus");
 const EVENTS = require("../infrastructure/events/event-names");
 const audit = require("../infrastructure/audit.service");
 const overviewCache = require("../modules/financial-intelligence/financial-intelligence.cache");
-const { executeListQuery, buildSort } = require("../utiles/list-query");
+const { executeListQuery, buildSort } = require("../utils/list-query");
 
 // Bill service
 

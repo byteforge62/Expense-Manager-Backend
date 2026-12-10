@@ -3,8 +3,8 @@ const mongoose = require("mongoose");
 const JobRunModel = require("../models/JobRunModel");
 const OutboxEventModel = require("../models/OutboxEventModel");
 const { requireAuth, requireRole } = require("../middleware/auth.middleware");
-const { asyncHandler } = require("../utiles/response");
-const { sendSuccess } = require("../utiles/response");
+const { asyncHandler } = require("../utils/response");
+const { sendSuccess } = require("../utils/response");
 const { getRuntimeStatus } = require("../infrastructure/bootstrap");
 
 // Operational status for administrators

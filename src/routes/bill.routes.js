@@ -1,6 +1,6 @@
 const routes = require("express").Router();
 
-const BillController = require("../Controllers/BillController");
+const BillController = require("../controllers/bill.controller");
 
 const {
   requireAuth,

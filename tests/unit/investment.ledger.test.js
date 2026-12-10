@@ -1,7 +1,7 @@
 const {
   summarizeLedger,
   ledgerFor,
-} = require("../../src/modules/investments/investment-ledger");
+} = require("../../src/modules/investments/investment.ledger");
 
 /**
  * Ledger arithmetic. These are the numbers the portfolio reports, so they are

@@ -2,7 +2,7 @@ const routes = require("express").Router();
 
 const { requireAuth } = require("../../middleware/auth.middleware");
 const validate = require("../../middleware/validate.middleware");
-const { asyncHandler, sendSuccess } = require("../../utiles/response");
+const { asyncHandler, sendSuccess } = require("../../utils/response");
 
 const service = require("./services/financial-forecast.service");
 const forecastCache = require("./financial-forecast.cache");

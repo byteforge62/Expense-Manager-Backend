@@ -1,6 +1,6 @@
 
 const routes = require("express").Router();
-const UserController = require("../Controllers/UserController");
+const UserController = require("../controllers/user.controller");
 const {
   requireAuth,
   requireRole,
@@ -113,8 +113,8 @@ routes.post(
   UserController.UploadProfilePic
 );
 
-const asyncHandler = require("../utiles/response").asyncHandler;
-const sendSuccess = require("../utiles/response").sendSuccess;
+const asyncHandler = require("../utils/response").asyncHandler;
+const sendSuccess = require("../utils/response").sendSuccess;
 const UserModel = require("../models/UserModel");
 const IncomeModel = require("../models/IncomeModel");
 const ExpenseModel = require("../models/ExpenseModel");

@@ -1,6 +1,6 @@
 const ExpenseService = require("../services/expense.service");
-const { asyncHandler } = require("../utiles/response");
-const { sendSuccess } = require("../utiles/response");
+const { asyncHandler } = require("../utils/response");
+const { sendSuccess } = require("../utils/response");
 
 const AddExpense = asyncHandler(async (req, res) => {
   const expense = await ExpenseService.addExpense(req.body, req.user.id, {

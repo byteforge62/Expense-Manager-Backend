@@ -6,7 +6,7 @@ const IncomeModel = require("../../models/IncomeModel");
 const ExpenseModel = require("../../models/ExpenseModel");
 const market = require("./market-data.service");
 const { isIndianListing } = require("./investment.validation");
-const { summarizeLedger, ledgerFor } = require("./investment-ledger");
+const { summarizeLedger, ledgerFor } = require("./investment.ledger");
 const audit = require("../../infrastructure/audit.service");
 const {
   ConflictError,

@@ -1,6 +1,6 @@
 const routes = require("express").Router();
 
-const CategoryController = require("../Controllers/CategoryController");
+const CategoryController = require("../controllers/category.controller");
 const { requireAuth, requireRole } = require("../middleware/auth.middleware");
 const validate = require("../middleware/validate.middleware");
 

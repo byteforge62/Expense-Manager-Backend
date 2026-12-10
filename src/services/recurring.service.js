@@ -1,7 +1,7 @@
 const RecurringModel = require("../models/RecurringModel");
 const { NotFoundError, ForbiddenError } = require("../errors/AppError");
 const audit = require("../infrastructure/audit.service");
-const { executeListQuery, buildSort } = require("../utiles/list-query");
+const { executeListQuery, buildSort } = require("../utils/list-query");
 
 // Recurring schedule management
 

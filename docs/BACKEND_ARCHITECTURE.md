@@ -151,7 +151,7 @@ ownership data to stdout on every request.
 | Method | Route | Module | Auth | Notes |
 |---|---|---|---|---|
 | GET | `/api/reports/me` | ReportController / reportService | U | PDF; totals now via aggregation, detail bounded |
-| GET | `/api/logs` | Systemlog | A | audit/activity log |
+| GET | `/api/logs` | SystemLog | A | audit/activity log |
 | POST | `/api/ai/ask` | AI module | U | 20 requests / 15 min |
 | GET | `/api/ai/expense-insights` | AI module | U | |
 | GET | `/api/ai/budget-plan` | AI module | U | |

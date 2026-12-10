@@ -4,7 +4,7 @@ const rateLimit = require("express-rate-limit");
 const { requireAuth } = require("../../middleware/auth.middleware");
 const validate = require("../../middleware/validate.middleware");
 const idempotency = require("../../middleware/idempotency.middleware");
-const { asyncHandler, sendSuccess } = require("../../utiles/response");
+const { asyncHandler, sendSuccess } = require("../../utils/response");
 const { AppError } = require("../../errors/AppError");
 
 const service = require("./investment.service");

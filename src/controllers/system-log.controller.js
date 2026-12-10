@@ -1,6 +1,6 @@
-const SystemLog = require("../models/SystemlogModel");
-const { asyncHandler } = require("../utiles/response");
-const { sendSuccess } = require("../utiles/response");
+const SystemLog = require("../models/SystemLogModel");
+const { asyncHandler } = require("../utils/response");
+const { sendSuccess } = require("../utils/response");
 
 // Lists audit log entries
 const getLogs = asyncHandler(async (req, res) => {

@@ -1,6 +1,6 @@
-const { asyncHandler } = require("../utiles/response");
+const { asyncHandler } = require("../utils/response");
 const TransactionService = require("../services/transaction.service");
-const { sendSuccess } = require("../utiles/response");
+const { sendSuccess } = require("../utils/response");
 
 const AddTransaction = asyncHandler(async (req, res) => {
   const transaction = await TransactionService.addTransaction(

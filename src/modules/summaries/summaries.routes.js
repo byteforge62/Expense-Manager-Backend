@@ -2,7 +2,7 @@ const router = require("express").Router();
 const { z } = require("zod");
 const { requireAuth } = require("../../middleware/auth.middleware");
 const validate = require("../../middleware/validate.middleware");
-const { asyncHandler, sendSuccess } = require("../../utiles/response");
+const { asyncHandler, sendSuccess } = require("../../utils/response");
 const { summariesQuerySchema } = require("../../validations/query.validation");
 const summaries = require("./summaries.service");
 

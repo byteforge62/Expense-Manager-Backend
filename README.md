@@ -32,7 +32,7 @@ Expense-Manager-backend/
 ├── server.js
 ├── src/
 │   ├── config/            env validation + S3 client
-│   ├── Controllers/       request handlers for the core financial domains
+│   ├── controllers/       request handlers for the core financial domains
 │   ├── docs/              OpenAPI spec (paths/ + schemas/)
 │   ├── errors/            AppError hierarchy
 │   ├── infrastructure/    logger, cache, work queue, event bus, jobs
@@ -41,7 +41,7 @@ Expense-Manager-backend/
 │   ├── modules/           feature modules (routes + service + domain/)
 │   ├── routes/            routers for the core financial domains
 │   ├── services/          domain logic for the core financial domains
-│   ├── utiles/            response envelope + list/pagination helpers
+│   ├── utils/            response envelope + list/pagination helpers
 │   └── validations/       shared Zod schemas
 ├── tests/
 ├── .env.example

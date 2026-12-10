@@ -8,7 +8,7 @@ const {
   buildSort,
   buildDateRangeFilter,
   escapeRegex,
-} = require("../utiles/list-query");
+} = require("../utils/list-query");
 
 // Income service
 

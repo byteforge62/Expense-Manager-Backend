@@ -1,6 +1,6 @@
 const router = require("express").Router();
 const { requireAuth } = require("../middleware/auth.middleware");
-const { asyncHandler, sendSuccess } = require("../utiles/response");
+const { asyncHandler, sendSuccess } = require("../utils/response");
 const demoDataService = require("../services/demo-data.service");
 
 // Demo workspace: fills the signed-in account with sample records so the user

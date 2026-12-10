@@ -1,4 +1,4 @@
-const SystemLogModel = require("../models/SystemlogModel");
+const SystemLogModel = require("../models/SystemLogModel");
 const logger = require("./logger");
 
 // Audit trail for financial mutations

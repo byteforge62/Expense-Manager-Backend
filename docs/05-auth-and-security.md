@@ -45,7 +45,7 @@ Vite proxy makes everything same-origin, so `lax` is correct there.
 
 The reload is why deactivating a user takes effect immediately, before their access token
 expires. `requireRole("Admin")` guards admin endpoints; `requireSelfOrAdmin` (in
-`UserRoutes`) guards `/user/:id` reads, updates, password changes and avatar uploads.
+`user.routes`) guards `/user/:id` reads, updates, password changes and avatar uploads.
 
 Ownership for finance resources is enforced in the services: every query filters by
 `userID`/`userId`, and a document belonging to another user is reported as `404` rather
