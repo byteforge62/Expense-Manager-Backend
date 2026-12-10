@@ -4,11 +4,15 @@ const rateLimit = require("express-rate-limit");
 const { requireAuth } = require("../../middleware/auth.middleware");
 const validate = require("../../middleware/validate.middleware");
 const idempotency = require("../../middleware/idempotency.middleware");
-const { upload, validateStatementFile } = require("./bankStatement.upload");
+const {
+  statementUpload,
+  validateStatementFile,
+} = require("./bankStatement.upload");
 const controller = require("./bankStatement.controller");
 const {
   vaultPasswordSchema,
   vaultQuerySchema,
+  vaultBankParamSchema,
   confirmStatementSchema,
 } = require("./bankStatement.validation");
 
@@ -55,6 +59,11 @@ routes.put(
   controller.saveVault,
 );
 routes.delete(
+  "/vault/:bankName",
+  validate({ params: vaultBankParamSchema }),
+  controller.deleteVault,
+);
+routes.delete(
   "/vault",
   validate({ query: vaultQuerySchema }),
   controller.deleteVault,
@@ -63,7 +72,7 @@ routes.delete(
 routes.post(
   "/parse",
   parseLimiter,
-  upload.single("file"),
+  statementUpload.single("file"),
   validateStatementFile,
   controller.parseStatement,
 );

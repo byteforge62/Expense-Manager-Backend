@@ -4,6 +4,7 @@ const csv = require("csv-parser");
 const {
   parseStatementDate,
   parseAmount,
+  parseAmountWithDirection,
   toIsoDate,
 } = require("./transactionNormalizer.service");
 
@@ -12,33 +13,49 @@ const {
 // Header names differ per bank and per export year. Every header is reduced to
 // letters and digits, then matched against the aliases below, so
 // "Withdrawal Amount (Dr)" and "Withdrawals" land in the same column.
+//
+// Two layouts are supported:
+//   1. Split columns: Withdrawal (Dr) and Deposit (Cr).
+//   2. One amount column plus a Dr/Cr indicator, as Axis, ICICI and Kotak
+//      exports use ("500.00 Dr", "1,200.00 Cr").
 
 const HEADER_ALIASES = {
   date: [
     "date", "txndate", "transactiondate", "valuedate", "postingdate",
-    "txndatetime", "bookingdate", "dateof transaction", "tradate",
+    "txndatetime", "bookingdate", "dateof transaction", "tradate", "trandate",
   ],
   narration: [
     "narration", "description", "particulars", "transactiondetails",
     "details", "remarks", "transactionremarks", "narrative", "chequeparticulars",
   ],
   ref: [
-    "chqrefno", "chqref", "chequeno", "chequenumber", "refno", "referenceno",
-    "referencenumber", "ref", "instrumentno", "transactionid",
+    "chqrefno", "chqref", "chqno", "chequeno", "chequenumber", "refno",
+    "referenceno", "referencenumber", "ref", "instrumentno", "transactionid",
+    "refnochequeno", "refnochequenumber",
   ],
   debit: [
     "withdrawal", "withdrawals", "withdrawalamount", "withdrawalamountdr",
-    "withdrawalamountinr", "withdrawalamtdr", "debit", "debitamount", "dr",
-    "withdrawalamt", "amountdebit", "paidout", "amountdebited", "payments",
+    "withdrawalamountinr", "withdrawalamtdr", "withdrawaldr", "debit",
+    "debitamount", "dr", "withdrawalamt", "amountdebit", "paidout",
+    "amountdebited", "payments",
   ],
   credit: [
     "deposit", "deposits", "depositamount", "depositamountcr",
-    "depositamountinr", "depositamtcr", "credit", "creditamount", "cr",
-    "depositamt", "amountcredit", "paidin", "amountcredited", "receipts",
+    "depositamountinr", "depositamtcr", "depositcr", "credit",
+    "creditamount", "cr", "depositamt", "amountcredit", "paidin",
+    "amountcredited", "receipts",
+  ],
+  amount: [
+    "amount", "transactionamount", "txnamount", "amt", "amountinr",
+    "amountrs", "value",
+  ],
+  indicator: [
+    "type", "drcr", "crdr", "transactiontype", "debitcredit",
+    "drcrindicator", "drcrflag", "indicator", "crdrflag",
   ],
   balance: [
     "balance", "closingbalance", "runningbalance", "balanceamount",
-    "availablebalance", "closingbal",
+    "availablebalance", "closingbal", "balanceinr", "bal",
   ],
 };
 
@@ -102,25 +119,77 @@ const parseCsvBuffer = (buffer) =>
 const rowHasAnyValue = (row) =>
   Object.values(row || {}).some((value) => String(value ?? "").trim() !== "");
 
+/** Reads the Dr/Cr column some banks ship instead of two amount columns. */
+const indicatorDirection = (value) => {
+  const text = String(value ?? "").trim().toUpperCase();
+
+  if (!text) return null;
+  if (/^(CR|C|CREDIT|DEPOSIT|DEP)$/.test(text)) return "CREDIT";
+  if (/^(DR|D|DEBIT|WITHDRAWAL|WDL)$/.test(text)) return "DEBIT";
+  if (/\bCR\b|CREDIT/.test(text)) return "CREDIT";
+  if (/\bDR\b|DEBIT/.test(text)) return "DEBIT";
+
+  return null;
+};
+
+const balanceDirection = (balance, previousBalance) => {
+  if (!Number.isFinite(balance) || !Number.isFinite(previousBalance)) return null;
+  if (balance > previousBalance + 0.005) return "CREDIT";
+  if (balance < previousBalance - 0.005) return "DEBIT";
+
+  return null;
+};
+
 /** Turns CSV objects into the same row shape the PDF parser produces. */
 const parseCsvStatement = async (buffer) => {
   const rawRows = await parseCsvBuffer(buffer);
   const rows = [];
+  let previousBalance = null;
 
   for (const raw of rawRows) {
     if (!rowHasAnyValue(raw)) continue;
 
+    const narration = String(raw.narration ?? "").replace(/\s+/g, " ").trim();
     const date = parseStatementDate(raw.date);
 
-    if (!date) continue;
+    if (!date) {
+      // A wrapped narration line carries text but no date and no money.
+      const hasMoney =
+        parseAmount(raw.debit) !== 0 ||
+        parseAmount(raw.credit) !== 0 ||
+        parseAmount(raw.amount) !== 0;
 
-    const debit = Math.abs(parseAmount(raw.debit));
-    const credit = Math.abs(parseAmount(raw.credit));
+      if (!hasMoney && narration && rows.length > 0) {
+        rows[rows.length - 1].narration = `${rows[rows.length - 1].narration} ${narration}`
+          .replace(/\s+/g, " ")
+          .trim();
+      }
+
+      continue;
+    }
+
+    let debit = Math.abs(parseAmount(raw.debit));
+    let credit = Math.abs(parseAmount(raw.credit));
+    const balance = parseAmount(raw.balance);
+
+    if (debit === 0 && credit === 0 && raw.amount !== undefined) {
+      const { amount, direction } = parseAmountWithDirection(raw.amount);
+      const resolved =
+        direction ||
+        indicatorDirection(raw.indicator) ||
+        balanceDirection(balance, previousBalance) ||
+        "DEBIT";
+
+      if (resolved === "CREDIT") credit = amount;
+      else debit = amount;
+    }
 
     // Rows without money movement (opening balance, headers, footers).
     if (debit === 0 && credit === 0) continue;
 
-    const narration = String(raw.narration ?? "").replace(/\s+/g, " ").trim();
+    if (Number.isFinite(balance) && balance !== 0) {
+      previousBalance = balance;
+    }
 
     rows.push({
       date,
@@ -129,11 +198,15 @@ const parseCsvStatement = async (buffer) => {
       ref: String(raw.ref ?? "").trim(),
       debit,
       credit,
-      balance: parseAmount(raw.balance),
+      balance,
     });
   }
 
-  return { rows, source: "csv" };
+  return {
+    rows,
+    source: "csv",
+    textSample: String(buffer || "").slice(0, 3000),
+  };
 };
 
 module.exports = {
@@ -141,5 +214,6 @@ module.exports = {
   parseCsvBuffer,
   normalizeHeader,
   mapHeaders,
+  indicatorDirection,
   HEADER_ALIASES,
 };

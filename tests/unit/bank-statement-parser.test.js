@@ -65,6 +65,68 @@ describe("Bank of Baroda CSV parsing", () => {
 
     expect(rows).toEqual([]);
   });
+
+  test("reads an ICICI export with INR column names", async () => {
+    const csv = [
+      "S No.,Value Date,Transaction Date,Cheque Number,Transaction Remarks,Withdrawal Amount (INR ),Deposit Amount (INR ),Balance (INR)",
+      "1,01/04/2025,01/04/2025,,UPI/DR/123456789/ZOMATO/HDFC/4231,450.00,,12500.00",
+    ].join("\n");
+
+    const { rows } = await parseCsvStatement(Buffer.from(csv));
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ isoDate: "2025-04-01", debit: 450, balance: 12500 });
+  });
+
+  test("reads an Axis export with DR, CR and BAL headers", async () => {
+    const csv = [
+      "Tran Date,CHQNO,PARTICULARS,DR,CR,BAL",
+      "05-04-2025,,UPI/P2M/998877/SWIGGY,450.00,,12500.00",
+    ].join("\n");
+
+    const { rows } = await parseCsvStatement(Buffer.from(csv));
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ isoDate: "2025-04-05", debit: 450 });
+  });
+
+  test("reads a Kotak export with one Amount column and a Dr/Cr flag", async () => {
+    const csv = [
+      "Sl. No.,Transaction Date,Description,Chq/Ref. No.,Amount,Dr / Cr,Closing Balance",
+      "1,05/12/2026,UPI/P2M/123456789/SWIGGY,123456,450.00,DR,12500.00",
+      '2,06/12/2026,NEFT CR-HDFC0000123-SALARY,789012,"55,000.00",CR,67500.00',
+    ].join("\n");
+
+    const { rows } = await parseCsvStatement(Buffer.from(csv));
+
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toMatchObject({ isoDate: "2026-12-05", debit: 450, credit: 0 });
+    expect(rows[1]).toMatchObject({ isoDate: "2026-12-06", debit: 0, credit: 55000 });
+  });
+
+  test("reads a Dr suffix inside a single amount cell", async () => {
+    const csv = [
+      "Date,Description,Amount,Balance",
+      "05/12/2026,POS 4321XXXX5678 AMAZON,1200.00 Dr,12500.00",
+    ].join("\n");
+
+    const { rows } = await parseCsvStatement(Buffer.from(csv));
+
+    expect(rows[0]).toMatchObject({ debit: 1200, credit: 0 });
+  });
+
+  test("appends a wrapped narration line to the row above", async () => {
+    const csv = [
+      "Date,Description,Debit,Credit,Balance",
+      "01/04/2025,UPI/DR/123456789/ZOMATO,450.00,,12500.00",
+      ",Order 1122 food,,,",
+    ].join("\n");
+
+    const { rows } = await parseCsvStatement(Buffer.from(csv));
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0].narration).toMatch(/Order 1122 food/);
+  });
 });
 
 describe("Bank of Baroda PDF parsing", () => {
@@ -123,12 +185,52 @@ describe("Bank of Baroda PDF parsing", () => {
     const rows = parsePdfLines([
       "Date Particulars Chq/Ref No Withdrawal Deposit Balance",
       "02/05/2025 UPI/DR/555666777/SWIGGY/ICICI/9911 1,250.00",
-      "04/05/2025 IMPS/P2A/555666778/PAYMENT FROM RAHUL 3,000.00",
+      "04/05/2025 IMPS/CR/555666778/PAYMENT FROM RAHUL 3,000.00",
     ]);
 
     expect(rows).toHaveLength(2);
     expect(rows[0]).toMatchObject({ debit: 1250, credit: 0 });
     expect(rows[1]).toMatchObject({ debit: 0, credit: 3000 });
+  });
+
+  test("reads an SBI style date with a Dr suffix", () => {
+    const rows = parsePdfLines([
+      "05 Dec 2026 UPI/DR/123456789/ZOMATO/HDFC/4231 450.00 Dr 12,500.00",
+    ]);
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      isoDate: "2026-12-05",
+      debit: 450,
+      credit: 0,
+      balance: 12500,
+    });
+  });
+
+  test("reads an Axis style Cr suffix", () => {
+    const rows = parsePdfLines([
+      "05/12/2026 IMPS/P2A/998877/RENT PAYMENT 1,200.00 Cr 45,000.00",
+    ]);
+
+    expect(rows[0]).toMatchObject({ debit: 0, credit: 1200, balance: 45000 });
+  });
+
+  test("drops a second value-date column from the narration", () => {
+    const rows = parsePdfLines([
+      "01/04/2025 01/04/2025 UPI/P2M/123456789/SWIGGY 450.00 12,500.00",
+    ]);
+
+    expect(rows[0].narration).toMatch(/^UPI/);
+    expect(rows[0].narration).not.toMatch(/^01\/04\/2025/);
+  });
+
+  test("reads a Kotak style hyphenated UPI narration", () => {
+    const rows = parsePdfLines([
+      "05/12/2026 UPI-MERCHANT-123456789-ZOMATO 450.00 Dr 12,500.00",
+    ]);
+
+    expect(rows[0]).toMatchObject({ debit: 450 });
+    expect(normalizer.extractMerchant(rows[0].narration)).toBe("Zomato");
   });
 });
 
@@ -165,15 +267,21 @@ describe("Statement format detection", () => {
 describe("Indian narration normaliser", () => {
   test.each([
     ["UPI/DR/123456789/ZOMATO/HDFC/4231", "UPI"],
+    ["UPI/P2M/123456789/SWIGGY", "UPI"],
+    ["UPI-MERCHANT-123456789-ZOMATO", "UPI"],
     ["UPI/GPay/998877/CAFE COFFEE DAY", "GPay"],
     ["PHONEPE/DR/112233/SWIGGY", "PhonePe"],
     ["PAYTM/DR/445566/BIGBASKET", "Paytm"],
+    ["CRED/UPI/998877/CRED PAYMENT", "CRED"],
     ["IMPS/P2A/778899/RENT PAYMENT", "IMPS"],
     ["NEFT CR-HDFC0000123-SALARY APRIL", "NEFT"],
     ["RTGS/DR/998877/TATA MOTORS", "RTGS"],
-    ["ATM WDL CASH BOB ATM MUMBAI", "ATM"],
-    ["POS 4321XXXXXX1234 AMAZON PAY", "POS/Card"],
-    ["CHQ CLEARING 112233 SELF", "Bank Transfer"],
+    ["NACH DR-ICICI-1234567890-SIP MUTUAL FUND", "NACH/ECS"],
+    ["ECS DR-HDFC0000123-LIC PREMIUM", "NACH/ECS"],
+    ["ATM WDL CASH BOB ATM MUMBAI", "ATM Cash"],
+    ["POS 4321XXXXXX1234 AMAZON PAY", "POS/Debit Card"],
+    ["CHQ CLEARING 112233 SELF", "Cheque"],
+    ["BY TRANSFER SELF", "Bank Transfer"],
   ])("detects %s as %s", (narration, expected) => {
     expect(normalizer.detectPaymentMode(narration)).toBe(expected);
   });
@@ -181,8 +289,12 @@ describe("Indian narration normaliser", () => {
   test.each([
     ["UPI/DR/123456789/ZOMATO/HDFC/4231", "Zomato"],
     ["UPI/DR/1234567891/SWIGGY/UTIB/7788", "Swiggy"],
+    ["UPI/P2M/123456789/SWIGGY", "Swiggy"],
+    ["UPI-MERCHANT-123456789-ZOMATO", "Zomato"],
+    ["UPI/P2A/998877/RAHUL SHARMA", "Rahul Sharma"],
     ["ATM WDL CASH BOB ATM MUMBAI", "Cash Withdrawal"],
     ["NEFT CR-HDFC0000123-SALARY APRIL", "Salary April"],
+    ["NEFT*HDFC0000123*AMAZON PAY", "Amazon"],
   ])("extracts %s as %s", (narration, expected) => {
     expect(normalizer.extractMerchant(narration)).toBe(expected);
   });

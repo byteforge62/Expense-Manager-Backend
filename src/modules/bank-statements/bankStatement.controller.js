@@ -6,12 +6,13 @@ const { StatementError } = require("./bankStatement.errors");
 
 // Bank statement endpoints
 
-/** Error bodies carry `code` so the client can prompt for a password. */
+/** Error bodies carry `code` and the bank hint so the client can prompt. */
 const sendStatementError = (res, req, error) =>
   res.status(error.statusCode || 422).json({
     success: false,
     message: error.message,
     code: error.code || "STATEMENT_REQUEST_FAILED",
+    ...(error.details || {}),
     requestId: req.id,
   });
 
@@ -25,6 +26,9 @@ const parseStatement = async (req, res, next) => {
       password: req.body?.password,
       useSavedPassword: req.body?.useSavedPassword === "true",
       savePassword: req.body?.savePassword === "true",
+      firstName: req.body?.firstName,
+      dob: req.body?.dob,
+      last4AccountOrMobile: req.body?.last4AccountOrMobile,
     });
 
     return sendSuccess(res, 200, "Statement parsed successfully", result);
@@ -45,37 +49,34 @@ const confirmStatement = asyncHandler(async (req, res) => {
   return sendSuccess(res, 200, "Statement import completed", result);
 });
 
+/** Every saved bank vault for this user. Never a password. */
 const getVault = asyncHandler(async (req, res) => {
-  const status = await service.getVault(
-    req.user.id,
-    req.query?.bankName || vault.DEFAULT_BANK,
-  );
+  const entries = await service.getVault(req.user.id);
 
-  return sendSuccess(res, 200, "Statement vault fetched successfully", status);
+  return sendSuccess(res, 200, "Statement vault fetched successfully", entries);
 });
 
 const saveVault = asyncHandler(async (req, res) => {
-  const status = await service.saveVault(
+  const entry = await service.saveVault(
     req.user.id,
     req.body.bankName,
     req.body.password,
+    req.body.passwordHint,
   );
 
   return sendSuccess(res, 200, "Statement password saved", {
-    hasSavedPassword: status.hasSavedPassword,
-    bankName: status.bankName,
-    updatedAt: status.updatedAt,
+    bankName: entry.bankName,
+    passwordHint: entry.passwordHint,
+    updatedAt: entry.updatedAt,
   });
 });
 
 const deleteVault = asyncHandler(async (req, res) => {
-  const result = await service.deleteVault(
-    req.user.id,
-    req.query?.bankName || vault.DEFAULT_BANK,
-  );
+  const bankName = req.params?.bankName || req.query?.bankName || vault.DEFAULT_BANK;
+  const result = await service.deleteVault(req.user.id, bankName);
 
   return sendSuccess(res, 200, "Saved statement password removed", {
-    hasSavedPassword: false,
+    bankName: result.bankName,
     deleted: result.deleted,
   });
 });

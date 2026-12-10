@@ -17,6 +17,13 @@ const StatementVaultSchema = new Schema(
       trim: true,
       maxlength: 80,
     },
+    // A human label such as "First 4 letters + DDMM". Never the password.
+    passwordHint: {
+      type: String,
+      trim: true,
+      maxlength: 80,
+      default: "",
+    },
     encryptedPassword: {
       type: String,
       required: true,

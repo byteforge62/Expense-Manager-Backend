@@ -11,7 +11,8 @@ const BankStatementTransactionModel = require("../../src/modules/bank-statements
 jest.setTimeout(60000);
 
 // Bank statement import API: authentication, the read-only preview, the
-// confirm write path, duplicate protection and the encrypted password vault.
+// confirm write path, duplicate protection, the multi-bank vault and the
+// candidate password cascade.
 
 const FIXTURE_DIR = path.join(__dirname, "..", "fixtures");
 const readFixture = (name) => fs.readFileSync(path.join(FIXTURE_DIR, name));
@@ -26,6 +27,7 @@ const BOB_CSV = [
 describe("Bank statement import API", () => {
   let token;
   let userID;
+  let previewTransactions = [];
 
   const auth = (req) => req.set("Authorization", `Bearer ${token}`);
 
@@ -36,6 +38,19 @@ describe("Bank statement import API", () => {
         filename: "bob-statement.csv",
         contentType: "text/csv",
       });
+
+  const uploadLockedPdf = (fields = {}) => {
+    const req = auth(request(app).post("/api/bank-statements/parse"));
+
+    for (const [key, value] of Object.entries(fields)) {
+      req.field(key, value);
+    }
+
+    return req.attach("file", readFixture("bob-statement-locked.pdf"), {
+      filename: "bob-locked.pdf",
+      contentType: "application/pdf",
+    });
+  };
 
   beforeAll(async () => {
     const email = `statement_${Date.now()}@mail.com`;
@@ -62,6 +77,42 @@ describe("Bank statement import API", () => {
     expect((await request(app).post("/api/bank-statements/parse")).statusCode).toBe(401);
     expect((await request(app).post("/api/bank-statements/confirm")).statusCode).toBe(401);
     expect((await request(app).delete("/api/bank-statements/vault")).statusCode).toBe(401);
+  });
+
+  test("asks for the password of a locked PDF", async () => {
+    const response = await uploadLockedPdf();
+
+    expect(response.statusCode).toBe(422);
+    expect(response.body.code).toBe("PDF_PASSWORD_REQUIRED");
+    expect(response.body.reason).toBe("PASSWORD_REQUIRED");
+    expect(response.body.bankName).toBe("Bank of Baroda");
+    expect(response.body.commonPatternHint).toMatch(/BoB|first 4 letters/i);
+    expect(response.body.success).toBe(false);
+  });
+
+  test("rejects a wrong PDF password with the bank pattern hint", async () => {
+    const response = await uploadLockedPdf({
+      password: "wrong-password",
+      bankName: "State Bank of India",
+    });
+
+    expect(response.statusCode).toBe(422);
+    expect(response.body.code).toBe("PDF_PASSWORD_REQUIRED");
+    expect(response.body.reason).toBe("INVALID_PASSWORD");
+    expect(response.body.bankName).toBe("State Bank of India");
+    expect(response.body.commonPatternHint).toMatch(/SBI|mobile|DOB/i);
+  });
+
+  test("unlocks a locked PDF with the supplied password", async () => {
+    const response = await uploadLockedPdf({ password: "bobtest123" });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.body.data.transactions).toHaveLength(3);
+    expect(response.body.data.transactions[0]).toMatchObject({
+      type: "DEBIT",
+      amount: 450,
+      merchantOrPayee: "Zomato",
+    });
   });
 
   test("previews a BoB CSV without writing an expense or income", async () => {
@@ -94,40 +145,33 @@ describe("Bank statement import API", () => {
       paymentMode: "NEFT",
       suggestedCategory: "Salary/Income",
     });
-    expect(transactions[2].paymentMode).toBe("ATM");
+    expect(transactions[2].paymentMode).toBe("ATM Cash");
+
+    previewTransactions = transactions;
 
     expect(await ExpenseModel.countDocuments({ userID })).toBe(0);
     expect(await IncomeModel.countDocuments({ userID })).toBe(0);
   });
 
   test("confirms selected rows into the existing ledgers", async () => {
+    // The client sends back exactly the previewed rows, as the page does.
+    const toConfirm = previewTransactions.slice(0, 2).map((row) => ({
+      date: row.date,
+      type: row.type,
+      amount: row.amount,
+      description: row.description,
+      ref: row.reference,
+      merchantOrPayee: row.merchantOrPayee,
+      paymentMode: row.paymentMode,
+      category: row.suggestedCategory,
+    }));
+
     const response = await auth(
       request(app).post("/api/bank-statements/confirm"),
     ).send({
       bankName: "Bank of Baroda",
       fileName: "bob-statement.csv",
-      transactions: [
-        {
-          date: "2025-04-01T12:00:00.000Z",
-          type: "DEBIT",
-          amount: 450,
-          description: "UPI/DR/123456789/ZOMATO/HDFC/4231",
-          ref: "123456789",
-          merchantOrPayee: "Zomato",
-          paymentMode: "UPI",
-          category: "Food & Dining",
-        },
-        {
-          date: "2025-04-03T12:00:00.000Z",
-          type: "CREDIT",
-          amount: 55000,
-          description: "NEFT CR-HDFC0000123-SALARY APRIL",
-          ref: "N12345",
-          merchantOrPayee: "Salary April",
-          paymentMode: "NEFT",
-          category: "Salary/Income",
-        },
-      ],
+      transactions: toConfirm,
     });
 
     expect(response.statusCode).toBe(200);
@@ -179,14 +223,14 @@ describe("Bank statement import API", () => {
       bankName: "Bank of Baroda",
       transactions: [
         {
-          date: "2025-04-01T12:00:00.000Z",
-          type: "DEBIT",
-          amount: 450,
-          description: "UPI/DR/123456789/ZOMATO/HDFC/4231",
-          ref: "123456789",
-          merchantOrPayee: "Zomato",
-          paymentMode: "UPI",
-          category: "Food & Dining",
+          date: previewTransactions[0].date,
+          type: previewTransactions[0].type,
+          amount: previewTransactions[0].amount,
+          description: previewTransactions[0].description,
+          ref: previewTransactions[0].reference,
+          merchantOrPayee: previewTransactions[0].merchantOrPayee,
+          paymentMode: previewTransactions[0].paymentMode,
+          category: previewTransactions[0].suggestedCategory,
         },
       ],
     });
@@ -211,80 +255,59 @@ describe("Bank statement import API", () => {
 
     expect(saved.statusCode).toBe(200);
     expect(saved.body.data).toMatchObject({
-      hasSavedPassword: true,
       bankName: "Bank of Baroda",
+      passwordHint: expect.any(String),
     });
     expect(JSON.stringify(saved.body)).not.toMatch(/bobtest123/);
 
-    const status = await auth(
-      request(app).get("/api/bank-statements/vault").query({
-        bankName: "Bank of Baroda",
-      }),
+    const list = await auth(request(app).get("/api/bank-statements/vault"));
+
+    expect(list.statusCode).toBe(200);
+    expect(Array.isArray(list.body.data)).toBe(true);
+    expect(list.body.data).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          bankName: "Bank of Baroda",
+          passwordHint: expect.any(String),
+          updatedAt: expect.any(String),
+        }),
+      ]),
     );
-
-    expect(status.statusCode).toBe(200);
-    expect(status.body.data.hasSavedPassword).toBe(true);
-    expect(JSON.stringify(status.body)).not.toMatch(/bobtest123/);
+    expect(JSON.stringify(list.body)).not.toMatch(/bobtest123/);
   });
 
-  test("asks for the password of a locked PDF", async () => {
-    const response = await auth(
-      request(app).post("/api/bank-statements/parse"),
-    ).attach("file", readFixture("bob-statement-locked.pdf"), {
-      filename: "bob-locked.pdf",
-      contentType: "application/pdf",
+  test("keeps one vault entry per bank", async () => {
+    await auth(request(app).put("/api/bank-statements/vault")).send({
+      bankName: "HDFC Bank",
+      password: "bobtest123",
+      passwordHint: "Customer ID",
     });
 
-    expect(response.statusCode).toBe(422);
-    expect(response.body.code).toBe("PDF_PASSWORD_REQUIRED");
-    expect(response.body.success).toBe(false);
+    const list = await auth(request(app).get("/api/bank-statements/vault"));
+    const banks = list.body.data.map((entry) => entry.bankName);
+
+    expect(banks).toEqual(
+      expect.arrayContaining(["Bank of Baroda", "HDFC Bank"]),
+    );
+    expect(banks.filter((bank) => bank === "HDFC Bank")).toHaveLength(1);
   });
 
-  test("rejects a wrong PDF password with a stable code", async () => {
-    const response = await auth(
-      request(app).post("/api/bank-statements/parse"),
-    )
-      .field("password", "wrong-password")
-      .attach("file", readFixture("bob-statement-locked.pdf"), {
-        filename: "bob-locked.pdf",
-        contentType: "application/pdf",
-      });
-
-    expect(response.statusCode).toBe(422);
-    expect(response.body.code).toBe("INVALID_PDF_PASSWORD");
-  });
-
-  test("unlocks a locked PDF with the supplied password", async () => {
-    const response = await auth(
-      request(app).post("/api/bank-statements/parse"),
-    )
-      .field("password", "bobtest123")
-      .attach("file", readFixture("bob-statement-locked.pdf"), {
-        filename: "bob-locked.pdf",
-        contentType: "application/pdf",
-      });
-
-    expect(response.statusCode).toBe(200);
-    expect(response.body.data.transactions).toHaveLength(3);
-    expect(response.body.data.transactions[0]).toMatchObject({
-      type: "DEBIT",
-      amount: 450,
-      merchantOrPayee: "Zomato",
+  test("unlocks with the saved vault password of the selected bank", async () => {
+    const response = await uploadLockedPdf({
+      bankName: "Bank of Baroda",
+      useSavedPassword: "true",
     });
-  });
-
-  test("unlocks a locked PDF with the saved vault password", async () => {
-    const response = await auth(
-      request(app).post("/api/bank-statements/parse"),
-    )
-      .field("useSavedPassword", "true")
-      .attach("file", readFixture("bob-statement-locked.pdf"), {
-        filename: "bob-locked.pdf",
-        contentType: "application/pdf",
-      });
 
     expect(response.statusCode).toBe(200);
     expect(response.body.data.passwordSource).toBe("vault");
+    expect(response.body.data.transactions).toHaveLength(3);
+  });
+
+  test("unlocks with a vault password saved for another bank", async () => {
+    const response = await uploadLockedPdf({ bankName: "State Bank of India" });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.body.data.passwordSource).toBe("vault-other");
     expect(response.body.data.transactions).toHaveLength(3);
   });
 
@@ -309,25 +332,23 @@ describe("Bank statement import API", () => {
     expect(response.body.message).toBe("Validation failed");
   });
 
-  test("deletes the saved vault password", async () => {
+  test("deletes one saved vault password by bank name", async () => {
     const response = await auth(
-      request(app).delete("/api/bank-statements/vault").query({
-        bankName: "Bank of Baroda",
-      }),
+      request(app).delete(
+        `/api/bank-statements/vault/${encodeURIComponent("Bank of Baroda")}`,
+      ),
     );
 
     expect(response.statusCode).toBe(200);
     expect(response.body.data).toMatchObject({
-      hasSavedPassword: false,
+      bankName: "Bank of Baroda",
       deleted: true,
     });
 
-    const status = await auth(
-      request(app).get("/api/bank-statements/vault").query({
-        bankName: "Bank of Baroda",
-      }),
-    );
+    const list = await auth(request(app).get("/api/bank-statements/vault"));
+    const banks = list.body.data.map((entry) => entry.bankName);
 
-    expect(status.body.data.hasSavedPassword).toBe(false);
+    expect(banks).not.toContain("Bank of Baroda");
+    expect(banks).toContain("HDFC Bank");
   });
 });

@@ -14,12 +14,15 @@ const PAYMENT_MODES = {
   GPAY: "GPay",
   PHONEPE: "PhonePe",
   PAYTM: "Paytm",
+  CRED: "CRED",
   UPI: "UPI",
   IMPS: "IMPS",
   NEFT: "NEFT",
   RTGS: "RTGS",
-  ATM: "ATM",
-  CARD: "POS/Card",
+  NACH: "NACH/ECS",
+  ATM: "ATM Cash",
+  CARD: "POS/Debit Card",
+  CHEQUE: "Cheque",
   BANK_TRANSFER: "Bank Transfer",
 };
 
@@ -33,6 +36,8 @@ const NARRATION_KEYWORDS = new Set([
   "P2M", "BY", "TO", "FROM", "TRF", "TRANSFER", "PAYMENT", "PAY", "SENT",
   "RECEIVED", "REF", "REFNO", "TXN", "MB", "IB", "INB", "ACH", "SI", "ECS",
   "CLG", "CHQ", "MISC", "NA", "WDL", "DEP", "CASH", "ONLINE", "MOBILE",
+  "MERCHANT", "PAYEE", "PAYER", "NACH", "CRED", "MANDATE", "AUTOPAY",
+  "DEBIT", "CREDIT", "CHEQUE", "CLEARING", "REMARKS", "NARRATION",
 ]);
 
 const BRAND_CASING = {
@@ -86,16 +91,21 @@ const detectPaymentMode = (narration) => {
   if (/G\s?PAY|GOOGLE\s?PAY|\bTEZ\b/i.test(text)) return PAYMENT_MODES.GPAY;
   if (/PHONE\s?PE/i.test(text)) return PAYMENT_MODES.PHONEPE;
   if (/PAYTM/i.test(text)) return PAYMENT_MODES.PAYTM;
+  if (/\bCRED\b/i.test(text)) return PAYMENT_MODES.CRED;
   if (/\bUPI\b|UPI[/-]/i.test(text)) return PAYMENT_MODES.UPI;
   if (/\bIMPS\b/i.test(text)) return PAYMENT_MODES.IMPS;
   if (/\bNEFT\b/i.test(text)) return PAYMENT_MODES.NEFT;
   if (/\bRTGS\b/i.test(text)) return PAYMENT_MODES.RTGS;
-  if (/\bATM\b|CASH\s?WDL|CASH\s?WITHDRAWAL|\bCDM\b/i.test(text)) {
+  if (/\bNACH\b|\bECS\b|\bACH\b|MANDATE|AUTOPAY|STANDING\s+INSTRUCTION/i.test(text)) {
+    return PAYMENT_MODES.NACH;
+  }
+  if (/\bATM\b|CASH\s?WDL|CASH\s?WITHDRAWAL|\bCDM\b|\bAWB\b/i.test(text)) {
     return PAYMENT_MODES.ATM;
   }
   if (/\bPOS\b|\bECOM\b|\bCARD\b|VISA|MASTERCARD|RUPAY/i.test(text)) {
     return PAYMENT_MODES.CARD;
   }
+  if (/\bCHQ\b|\bCHEQUE\b|CLEARING/i.test(text)) return PAYMENT_MODES.CHEQUE;
 
   return PAYMENT_MODES.BANK_TRANSFER;
 };
@@ -120,19 +130,33 @@ const formatBrand = (value) => {
     .trim();
 };
 
+const isNoiseWord = (word) => {
+  const upper = word.toUpperCase().replace(/[^A-Z0-9']/g, "");
+
+  if (!upper || upper.length < 3) return true;
+  if (NARRATION_KEYWORDS.has(upper)) return true;
+  if (BANK_CODES.has(upper)) return true;
+  if (/^\d+$/.test(upper)) return true;
+  if (/^[0-9X*]+$/.test(upper)) return true;
+  if (/^[A-Z]{2,5}\d{3,}$/.test(upper)) return true;
+
+  return false;
+};
+
+/** Drops rail names, bank codes, masks and reference numbers from a chunk. */
+const stripNoiseWords = (segment) =>
+  String(segment || "")
+    .split(/\s+/)
+    .filter((word) => word && !isNoiseWord(word))
+    .join(" ")
+    .trim();
+
 const isUsefulSegment = (segment) => {
-  const raw = segment.trim();
+  const raw = stripNoiseWords(segment);
 
   if (raw.length < 3) return false;
-
-  const upper = raw.toUpperCase();
-
-  if (NARRATION_KEYWORDS.has(upper)) return false;
-  if (BANK_CODES.has(upper)) return false;
   if (!/[A-Za-z]{3}/.test(raw)) return false;
-  if (/^\d/.test(raw) && !/[A-Za-z]{3}/.test(raw.slice(1))) return false;
-  if (/^[A-Z]{2,5}\d{3,}$/i.test(raw)) return false;
-  if (/IFSC|XXXX|\*{2,}/i.test(raw)) return false;
+  if (!/[A-Za-z]{3,}/.test(raw)) return false;
 
   return true;
 };
@@ -147,22 +171,16 @@ const extractMerchant = (narration) => {
     return "Cash Withdrawal";
   }
 
-  const slashSegments = text
-    .split(/[/|]/)
+  // Slash, pipe, star and hyphen all separate the fields of an Indian
+  // narration: UPI/P2M/123/ZOMATO, UPI-MERCHANT-123-SWIGGY, NEFT*HDFC*SALARY.
+  const segments = text
+    .split(/[/|*-]/)
     .map((part) => part.trim())
     .filter(Boolean);
 
-  const segments =
-    slashSegments.length > 1
-      ? slashSegments
-      : text
-          .split(/\s+-\s+|\s+-\s*|-\s+/)
-          .map((part) => part.trim())
-          .filter(Boolean);
-
   const candidates = segments
-    .filter(isUsefulSegment)
-    .filter((segment) => /[A-Za-z]{3,}/.test(segment));
+    .map(stripNoiseWords)
+    .filter(isUsefulSegment);
 
   if (candidates.length === 0) {
     if (/\bNEFT\b|\bIMPS\b|\bRTGS\b/i.test(text)) {
@@ -171,14 +189,9 @@ const extractMerchant = (narration) => {
     return "";
   }
 
-  // Prefer the longest readable token: bank codes and reference numbers are
-  // short, a merchant or a person's name is not.
-  const best = candidates.reduce((winner, candidate) =>
-    candidate.replace(/[^A-Za-z]/g, "").length >
-    winner.replace(/[^A-Za-z]/g, "").length
-      ? candidate
-      : winner,
-  );
+  // The payee comes first in an Indian narration; later segments are the
+  // bank, the reference and any wrapped continuation text.
+  const best = candidates[0];
 
   return formatBrand(best.replace(/\s{2,}/g, " ")).slice(0, 120);
 };
@@ -277,7 +290,10 @@ const parseStatementDate = (value) => {
     return Number.isNaN(value.getTime()) ? null : value;
   }
 
-  const text = String(value ?? "").trim();
+  // Some exports append a time to the date: "01/04/2025 10:30:00".
+  const text = String(value ?? "")
+    .trim()
+    .replace(/\s+\d{1,2}:\d{2}(:\d{2})?\s*(AM|PM)?$/i, "");
 
   if (!text) return null;
 
@@ -332,6 +348,21 @@ const parseAmount = (value) => {
   return negative ? -Math.abs(amount) : amount;
 };
 
+/**
+ * Reads a single amount column that carries its own direction, as Axis,
+ * ICICI and Kotak exports do: "500.00 Dr", "1,200.00 Cr", "-500.00".
+ */
+const parseAmountWithDirection = (value) => {
+  const text = String(value ?? "").trim();
+  const amount = Math.abs(parseAmount(text));
+
+  if (/\bcr\b|cr\s*$/i.test(text)) return { amount, direction: "CREDIT" };
+  if (/\bdr\b|dr\s*$/i.test(text)) return { amount, direction: "DEBIT" };
+  if (/^\s*-/.test(text)) return { amount, direction: "DEBIT" };
+
+  return { amount, direction: null };
+};
+
 const narrationHasDebitHint = (text) => DEBIT_HINT.test(text);
 const narrationHasCreditHint = (text) => DEMO.test(text);
 
@@ -344,6 +375,7 @@ module.exports = {
   buildImportHash,
   parseStatementDate,
   parseAmount,
+  parseAmountWithDirection,
   toIsoDate,
   toStatementDate,
   normalizeText,

@@ -15,10 +15,20 @@ const vaultPasswordSchema = z.object({
     .string()
     .min(1, "Enter the statement password")
     .max(128, "Statement passwords are at most 128 characters"),
+  // A short, non-secret label such as "First 4 letters + DDMM".
+  passwordHint: z.string().trim().max(80).optional(),
 });
 
 const vaultQuerySchema = z.object({
   bankName: bankNameSchema.optional(),
+});
+
+const vaultBankParamSchema = z.object({
+  bankName: z
+    .string()
+    .trim()
+    .min(2, "Select a bank")
+    .max(80, "Bank name is too long"),
 });
 
 const confirmTransactionSchema = z.object({
@@ -52,6 +62,7 @@ module.exports = {
   bankNameSchema,
   vaultPasswordSchema,
   vaultQuerySchema,
+  vaultBankParamSchema,
   confirmTransactionSchema,
   confirmStatementSchema,
 };

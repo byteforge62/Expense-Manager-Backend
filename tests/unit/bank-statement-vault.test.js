@@ -11,10 +11,11 @@ describe("Statement password vault", () => {
   const userID = new mongoose.Types.ObjectId();
   const otherUserID = new mongoose.Types.ObjectId();
   const BANK = "Bank of Baroda";
+  const ORIGINAL_SECRET = crypto.randomBytes(32).toString("hex");
 
   beforeAll(() => {
     // The suite must not depend on a deployment-specific vault secret.
-    process.env.STATEMENT_VAULT_SECRET = crypto.randomBytes(32).toString("hex");
+    process.env.STATEMENT_VAULT_SECRET = ORIGINAL_SECRET;
     vault.resetKeyCache();
   });
 
@@ -99,9 +100,52 @@ describe("Statement password vault", () => {
     expect(status).toEqual({
       hasSavedPassword: true,
       bankName: BANK,
+      passwordHint: expect.any(String),
       updatedAt: expect.any(Date),
     });
     expect(JSON.stringify(status)).not.toMatch(/secretValue/);
+  });
+
+  test("lists every saved bank without any password", async () => {
+    await vault.saveVaultPassword(userID, BANK, "bobPassword");
+    await vault.saveVaultPassword(userID, "HDFC Bank", "hdfcPassword");
+    await vault.saveVaultPassword(userID, "State Bank of India", "sbiPassword");
+
+    const entries = await vault.listVaults(userID);
+
+    expect(entries).toHaveLength(3);
+    expect(entries.map((entry) => entry.bankName)).toEqual(
+      expect.arrayContaining([BANK, "HDFC Bank", "State Bank of India"]),
+    );
+    expect(entries[0]).toEqual({
+      bankName: expect.any(String),
+      passwordHint: expect.any(String),
+      updatedAt: expect.any(Date),
+    });
+    expect(JSON.stringify(entries)).not.toMatch(/bobPassword|hdfcPassword|sbiPassword/);
+  });
+
+  test("decrypts every saved password for the cascade", async () => {
+    await vault.saveVaultPassword(userID, BANK, "bobPassword");
+    await vault.saveVaultPassword(userID, "HDFC Bank", "hdfcPassword");
+
+    const entries = await vault.listVaultPasswords(userID);
+
+    expect(entries).toEqual(
+      expect.arrayContaining([
+        { bankName: BANK, password: "bobPassword" },
+        { bankName: "HDFC Bank", password: "hdfcPassword" },
+      ]),
+    );
+  });
+
+  test("keeps a custom password hint and never the password", async () => {
+    await vault.saveVaultPassword(userID, BANK, "bobPassword", "Name + DDMM");
+
+    const [entry] = await vault.listVaults(userID);
+
+    expect(entry.passwordHint).toBe("Name + DDMM");
+    expect(JSON.stringify(entry)).not.toMatch(/bobPassword/);
   });
 
   test("a rotated secret makes old rows unreadable instead of leaking", async () => {
@@ -112,7 +156,7 @@ describe("Statement password vault", () => {
 
     expect(await vault.readVaultPassword(userID, BANK)).toBeNull();
 
-    delete process.env.STATEMENT_VAULT_SECRET;
+    process.env.STATEMENT_VAULT_SECRET = ORIGINAL_SECRET;
     vault.resetKeyCache();
     expect(await vault.readVaultPassword(userID, BANK)).toBe("secretValue");
   });
@@ -123,7 +167,7 @@ describe("Statement password vault", () => {
 
     const result = await vault.deleteVaultPassword(userID, BANK);
 
-    expect(result.deleted).toBe(true);
+    expect(result).toEqual({ bankName: BANK, deleted: true });
     expect(await vault.readVaultPassword(userID, BANK)).toBeNull();
     expect(await vault.readVaultPassword(userID, "HDFC Bank")).toBe("hdfcPassword");
   });

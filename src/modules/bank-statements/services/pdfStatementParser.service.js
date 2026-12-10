@@ -32,6 +32,11 @@ const DATE_AT_START =
 const FOOTER_PATTERN =
   /end of statement|statement of account|computer generated|this is a system|page \d+ of|closing balance|opening balance|total\b|grand total|registered office|ifsc|micr|customer care|please examine/i;
 
+// Many banks print a transaction date and a value date side by side. The
+// second one is not part of the narration.
+const LEADING_DATE =
+  /^(\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\d{4}-\d{2}-\d{2}|\d{1,2}[-\s][A-Za-z]{3,9}[-\s]\d{2,4})\s*/i;
+
 let pdfjsPromise = null;
 
 const loadPdfjs = () => {
@@ -255,12 +260,24 @@ const parsePdfLines = (lines) => {
     const textAfterDate = line.slice(startIndex);
     const narration = stripAmounts(line.slice(startIndex, lastIndex), 0)
       .replace(/^[\s|,-]+/, "")
+      .replace(LEADING_DATE, "")
       .trim();
 
     let movement = null;
 
     if (amounts.length >= 3) {
       movement = resolveDirection(amounts.slice(-3), textAfterDate);
+    } else if (amounts.length === 1) {
+      // A statement without a balance column leaves one trailing amount.
+      movement = {
+        type:
+          narrationHasCreditHint(textAfterDate) &&
+          !narrationHasDebitHint(textAfterDate)
+            ? "CREDIT"
+            : "DEBIT",
+        amount: amounts[0],
+        balance: null,
+      };
     } else if (amounts.length === 2) {
       const [amount, balance] = amounts;
       const balanceMovedDown =
@@ -319,7 +336,13 @@ const parsePdfStatement = async (buffer, { password = "" } = {}) => {
 
   const rows = parsePdfLines(lines);
 
-  return { rows, source: "pdf", pageCount: pdf.numPages };
+  return {
+    rows,
+    source: "pdf",
+    pageCount: pdf.numPages,
+    // Used only to recognise the bank; never returned to the client.
+    textSample: lines.slice(0, 60).join("\n").slice(0, 6000),
+  };
 };
 
 module.exports = {

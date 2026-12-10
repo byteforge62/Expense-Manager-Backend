@@ -1,5 +1,9 @@
 const crypto = require("crypto");
 const StatementVaultModel = require("../models/StatementVaultModel");
+const {
+  normalizeBankName,
+  shortPasswordHintFor,
+} = require("../bankProfiles");
 
 // AES-256-GCM password vault
 //
@@ -7,6 +11,9 @@ const StatementVaultModel = require("../models/StatementVaultModel");
 // JWT_SECRET when that variable is absent, so CI and test runs need no extra
 // configuration. Nothing is derived at require time: a missing secret only
 // fails the call that actually needs to encrypt or decrypt.
+//
+// One record exists per user and bank, so a user can keep a BoB password, an
+// HDFC password and an SBI password at the same time.
 
 const ALGORITHM = "aes-256-gcm";
 const IV_BYTES = 12;
@@ -51,8 +58,7 @@ const resetKeyCache = () => {
   cachedSecret = "";
 };
 
-const normalizeBank = (bankName) =>
-  String(bankName || DEFAULT_BANK).trim().slice(0, 80) || DEFAULT_BANK;
+const normalizeBank = (bankName) => normalizeBankName(bankName || DEFAULT_BANK);
 
 const encryptPassword = (plainPassword) => {
   const iv = crypto.randomBytes(IV_BYTES);
@@ -88,51 +94,86 @@ const decryptPassword = ({ encryptedPassword, iv, authTag }) => {
   ]).toString("utf8");
 };
 
-/** Public shape of a vault entry: never the password, IV or auth tag. */
+/** A non-secret label the UI can show, never the password itself. */
+const sanitizeHint = (hint, bankName) => {
+  const text = String(hint || "").trim().slice(0, 80);
+
+  return text || shortPasswordHintFor(bankName);
+};
+
+const publicEntry = (record) => ({
+  bankName: record.bankName,
+  passwordHint: record.passwordHint || shortPasswordHintFor(record.bankName),
+  updatedAt: record.updatedAt || null,
+});
+
+/** Public shape of one vault entry: never the password, IV or auth tag. */
 const describeVault = async (userID, bankName) => {
   const record = await StatementVaultModel.findOne({
     userID,
     bankName: normalizeBank(bankName),
   })
-    .select("bankName updatedAt")
+    .select("bankName passwordHint updatedAt")
     .lean();
 
   return {
     hasSavedPassword: Boolean(record),
     bankName: record?.bankName || normalizeBank(bankName),
+    passwordHint: record
+      ? record.passwordHint || shortPasswordHintFor(record.bankName)
+      : "",
     updatedAt: record?.updatedAt || null,
   };
 };
 
+/** Every saved bank for one user, newest first. */
+const listVaults = async (userID) => {
+  const records = await StatementVaultModel.find({ userID })
+    .select("bankName passwordHint updatedAt")
+    .sort({ updatedAt: -1 })
+    .lean();
+
+  return records.map(publicEntry);
+};
+
 /** Saves or replaces the password for one bank. */
-const saveVaultPassword = async (userID, bankName, plainPassword) => {
+const saveVaultPassword = async (
+  userID,
+  bankName,
+  plainPassword,
+  passwordHint = "",
+) => {
   const password = String(plainPassword || "");
 
   if (!password) {
     throw new Error("A statement password is required");
   }
 
+  const bank = normalizeBank(bankName);
+
   const record = await StatementVaultModel.findOneAndUpdate(
-    { userID, bankName: normalizeBank(bankName) },
+    { userID, bankName: bank },
     {
       $set: {
         ...encryptPassword(password),
-        bankName: normalizeBank(bankName),
+        bankName: bank,
+        passwordHint: sanitizeHint(passwordHint, bank),
       },
     },
     { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true },
   )
-    .select("bankName updatedAt")
+    .select("bankName passwordHint updatedAt")
     .lean();
 
   return {
     hasSavedPassword: true,
     bankName: record.bankName,
+    passwordHint: record.passwordHint,
     updatedAt: record.updatedAt,
   };
 };
 
-/** Decrypts the stored password, or returns null when none is saved. */
+/** Decrypts the stored password for one bank, or returns null. */
 const readVaultPassword = async (userID, bankName) => {
   const record = await StatementVaultModel.findOne({
     userID,
@@ -152,13 +193,36 @@ const readVaultPassword = async (userID, bankName) => {
   }
 };
 
-const deleteVaultPassword = async (userID, bankName) => {
-  const result = await StatementVaultModel.deleteOne({
-    userID,
-    bankName: normalizeBank(bankName),
-  });
+/**
+ * Decrypts every saved password for the cascade. Unreadable rows are skipped,
+ * never surfaced.
+ */
+const listVaultPasswords = async (userID) => {
+  const records = await StatementVaultModel.find({ userID }).select(
+    "bankName +encryptedPassword +iv +authTag",
+  );
 
-  return { deleted: result.deletedCount > 0 };
+  const entries = [];
+
+  for (const record of records) {
+    try {
+      entries.push({
+        bankName: record.bankName,
+        password: decryptPassword(record),
+      });
+    } catch {
+      // Skip a row encrypted with an older secret.
+    }
+  }
+
+  return entries;
+};
+
+const deleteVaultPassword = async (userID, bankName) => {
+  const bank = normalizeBank(bankName);
+  const result = await StatementVaultModel.deleteOne({ userID, bankName: bank });
+
+  return { bankName: bank, deleted: result.deletedCount > 0 };
 };
 
 module.exports = {
@@ -166,8 +230,10 @@ module.exports = {
   encryptPassword,
   decryptPassword,
   describeVault,
+  listVaults,
   saveVaultPassword,
   readVaultPassword,
+  listVaultPasswords,
   deleteVaultPassword,
   resetKeyCache,
 };

@@ -8,6 +8,16 @@ const { StatementError } = require("./bankStatement.errors");
 const vault = require("./services/statementVault.service");
 const parser = require("./services/statementParser.service");
 const normalizer = require("./services/transactionNormalizer.service");
+const {
+  buildPasswordCandidates,
+} = require("./services/passwordCandidates.service");
+const {
+  AUTO_DETECT,
+  detectBankFromText,
+  isAutoDetect,
+  normalizeBankName,
+  passwordHintFor,
+} = require("./bankProfiles");
 
 // Bank statement import: parse, preview, confirm
 //
@@ -17,6 +27,10 @@ const normalizer = require("./services/transactionNormalizer.service");
 // manually entered transaction.
 
 const DEFAULT_CATEGORY = "Uncategorized";
+const PASSWORD_CODES = new Set(["PDF_PASSWORD_REQUIRED", "INVALID_PDF_PASSWORD"]);
+
+const isPasswordError = (error) =>
+  error instanceof StatementError && PASSWORD_CODES.has(error.code);
 
 const describeFile = (file) => ({
   fileName: String(file?.originalname || "statement").slice(0, 160),
@@ -65,12 +79,63 @@ const normalizeRow = (row, userId, index) => {
 };
 
 /**
+ * Opens the document with the first candidate that works. The explicit
+ * password, the saved vault password for the bank, other saved vault
+ * passwords and profile patterns are tried in that order.
+ */
+const parseWithPasswordCascade = async ({
+  buffer,
+  kind,
+  candidates,
+  sourceOf,
+}) => {
+  try {
+    return {
+      parsed: await parser.parseStatementBuffer({ buffer, kind, password: "" }),
+      usedPassword: "",
+      usedSource: "none",
+    };
+  } catch (error) {
+    if (!isPasswordError(error)) throw error;
+  }
+
+  for (const candidate of candidates) {
+    try {
+      const parsed = await parser.parseStatementBuffer({
+        buffer,
+        kind,
+        password: candidate,
+      });
+
+      return {
+        parsed,
+        usedPassword: candidate,
+        usedSource: sourceOf(candidate),
+      };
+    } catch (error) {
+      if (!isPasswordError(error)) throw error;
+    }
+  }
+
+  return null;
+};
+
+/**
  * Parses the upload, flags rows already imported, and saves the password to
  * the vault when the user asked for it. Nothing is written to Expense/Income.
  */
 const previewStatement = async (
   userId,
-  { file, bankName, password, useSavedPassword, savePassword },
+  {
+    file,
+    bankName,
+    password,
+    useSavedPassword,
+    savePassword,
+    firstName,
+    dob,
+    last4AccountOrMobile,
+  },
 ) => {
   if (!file?.buffer?.length) {
     throw new StatementError("Select a CSV or PDF bank statement to upload.", {
@@ -88,23 +153,63 @@ const previewStatement = async (
     );
   }
 
-  let effectivePassword = String(password || "").trim();
-  let passwordSource = effectivePassword ? "provided" : "none";
+  const requestedBank = normalizeBankName(bankName);
+  const vaultPasswords = await vault.listVaultPasswords(userId);
+  const selectedVault = vaultPasswords.find(
+    (entry) => entry.bankName === requestedBank,
+  );
+  const otherVaults = vaultPasswords.filter(
+    (entry) => entry.bankName !== requestedBank,
+  );
 
-  if (!effectivePassword && useSavedPassword) {
-    const saved = await vault.readVaultPassword(userId, bankName);
+  let explicitPassword = String(password || "").trim();
+  let explicitSource = explicitPassword ? "provided" : "none";
 
-    if (saved) {
-      effectivePassword = saved;
-      passwordSource = "vault";
-    }
+  if (!explicitPassword && useSavedPassword && selectedVault) {
+    explicitPassword = selectedVault.password;
+    explicitSource = "vault";
   }
 
-  const parsed = await parser.parseStatementBuffer({
+  const candidates = buildPasswordCandidates({
+    explicitPassword,
+    vaultPasswords: [
+      selectedVault?.password,
+      ...otherVaults.map((entry) => entry.password),
+    ].filter(Boolean),
+    profile: { firstName, dob, last4AccountOrMobile },
+  });
+
+  const sourceOf = (candidate) => {
+    if (explicitPassword && candidate === explicitPassword) return explicitSource;
+    if (selectedVault?.password === candidate) return "vault";
+    if (otherVaults.some((entry) => entry.password === candidate)) {
+      return "vault-other";
+    }
+
+    return "profile";
+  };
+
+  const attempt = await parseWithPasswordCascade({
     buffer: file.buffer,
     kind,
-    password: effectivePassword,
+    candidates,
+    sourceOf,
   });
+
+  if (!attempt) {
+    throw new StatementError(
+      "This PDF is password protected. Enter the statement password.",
+      {
+        statusCode: 422,
+        code: "PDF_PASSWORD_REQUIRED",
+        bankName: requestedBank,
+        commonPatternHint: passwordHintFor(requestedBank),
+        reason: explicitPassword ? "INVALID_PASSWORD" : "PASSWORD_REQUIRED",
+      },
+    );
+  }
+
+  const { parsed, usedPassword, usedSource } = attempt;
 
   if (parsed.rows.length === 0) {
     throw new StatementError(
@@ -113,11 +218,15 @@ const previewStatement = async (
     );
   }
 
+  const detectedBankName = detectBankFromText(parsed.textSample);
+  const effectiveBank =
+    detectedBankName || (isAutoDetect(requestedBank) ? AUTO_DETECT : requestedBank);
+
   let vaultUpdated = false;
 
   // Only a password that actually unlocked the document is kept.
-  if (savePassword && effectivePassword) {
-    await vault.saveVaultPassword(userId, bankName, effectivePassword);
+  if (savePassword && usedPassword) {
+    await vault.saveVaultPassword(userId, effectiveBank, usedPassword);
     vaultUpdated = true;
   }
 
@@ -167,11 +276,14 @@ const previewStatement = async (
       },
     },
     vaultUpdated,
-    bankName,
+    bankName: effectiveBank,
+    requestedBankName: requestedBank,
+    detectedBankName,
+    passwordSource: usedSource,
+    commonPatternHint: passwordHintFor(effectiveBank),
     source: parsed.source,
     fileName,
     pageCount: parsed.pageCount || null,
-    passwordSource,
   };
 };
 
@@ -349,10 +461,10 @@ const confirmStatement = async (
   };
 };
 
-const getVault = (userId, bankName) => vault.describeVault(userId, bankName);
+const getVault = (userId) => vault.listVaults(userId);
 
-const saveVault = (userId, bankName, password) =>
-  vault.saveVaultPassword(userId, bankName, password);
+const saveVault = (userId, bankName, password, passwordHint) =>
+  vault.saveVaultPassword(userId, bankName, password, passwordHint);
 
 const deleteVault = (userId, bankName) => vault.deleteVaultPassword(userId, bankName);
 
@@ -364,4 +476,5 @@ module.exports = {
   deleteVault,
   normalizeRow,
   resolveExpenseCategory,
+  parseWithPasswordCascade,
 };
