@@ -1,0 +1,57 @@
+const { z } = require("zod");
+const { objectIdSchema } = require("../../validations/common.validation");
+
+// Bank statement contracts
+
+const bankNameSchema = z
+  .string()
+  .trim()
+  .min(2, "Select a bank")
+  .max(80, "Bank name is too long");
+
+const vaultPasswordSchema = z.object({
+  bankName: bankNameSchema,
+  password: z
+    .string()
+    .min(1, "Enter the statement password")
+    .max(128, "Statement passwords are at most 128 characters"),
+});
+
+const vaultQuerySchema = z.object({
+  bankName: bankNameSchema.optional(),
+});
+
+const confirmTransactionSchema = z.object({
+  date: z.coerce.date(),
+  type: z.enum(["DEBIT", "CREDIT"]),
+  amount: z.coerce
+    .number()
+    .finite()
+    .positive("Amount must be greater than 0")
+    .max(1e9),
+  description: z.string().trim().max(500).optional(),
+  ref: z.string().trim().max(80).optional(),
+  merchantOrPayee: z.string().trim().max(120).optional(),
+  paymentMode: z.string().trim().max(32).optional(),
+  category: z.string().trim().max(80).optional(),
+  categoryID: objectIdSchema.optional(),
+});
+
+const confirmStatementSchema = z.object({
+  bankName: bankNameSchema.default("Bank of Baroda"),
+  fileName: z.string().trim().max(160).optional(),
+  // Kept well under the 100 kb JSON body limit so one review can always be
+  // submitted; larger statements are confirmed in sequential batches.
+  transactions: z
+    .array(confirmTransactionSchema)
+    .min(1, "Select at least one transaction")
+    .max(200, "Confirm at most 200 transactions per request"),
+});
+
+module.exports = {
+  bankNameSchema,
+  vaultPasswordSchema,
+  vaultQuerySchema,
+  confirmTransactionSchema,
+  confirmStatementSchema,
+};
