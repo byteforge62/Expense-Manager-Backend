@@ -38,6 +38,7 @@ const summariesRoutes = require("./src/modules/summaries/summaries.routes");
 const investmentRoutes = require("./src/modules/investments/investment.routes");
 const bankStatementRoutes = require("./src/modules/bank-statements/bankStatement.routes");
 const splitGroupRoutes = require("./src/modules/split-groups/splitGroup.routes");
+const mailImportRoutes = require("./src/modules/mail-import/mailImport.routes");
 const errorHandler = require("./src/middleware/error.middleware");
 // Allowlist resolution lives in its own module so it can be unit tested
 // without booting Express; see src/config/corsOrigins.js.
@@ -228,6 +229,7 @@ app.use("/api/store-connections", storeConnectionRoutes);
 app.use("/api/investments", investmentRoutes);
 app.use("/api/bank-statements", bankStatementRoutes);
 app.use("/api/split-groups", splitGroupRoutes);
+app.use("/api/mail-import", mailImportRoutes);
 app.use("/api/purchase-intelligence", purchaseIntelligenceRoutes);
 app.use("/api/financial-forecast", financialForecastRoutes);
 app.use("/api/financial-intelligence", financialIntelligenceRoutes);

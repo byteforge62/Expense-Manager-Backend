@@ -1,0 +1,244 @@
+const jwt = require("jsonwebtoken");
+
+const vault = require("../../bank-statements/services/statementVault.service");
+const statementService = require("../../bank-statements/bankStatement.service");
+const MailConnectionModel = require("../models/MailConnectionModel");
+const gmail = require("./gmailOAuth.service");
+const { MailImportError } = require("../mailImport.errors");
+
+// Gmail import: link a mailbox, list statement mails, parse one attachment.
+//
+// Parsing is the existing statement pipeline. The only new step is that the
+// bytes come from a mail attachment instead of an upload, so a mail import
+// produces exactly the same preview, duplicate flags and confirm step.
+
+const PROVIDER = "gmail";
+const STATE_PURPOSE = "gmail_connect";
+const STATE_TTL = "10m";
+
+const readSecret = () => {
+  const secret = String(process.env.JWT_SECRET || "").trim();
+
+  if (!secret) {
+    throw new MailImportError("Server signing is not configured.", {
+      statusCode: 500,
+      code: "MAIL_STATE_SECRET_MISSING",
+    });
+  }
+
+  return secret;
+};
+
+/** A short-lived, signed token that carries the user id to the callback. */
+const signState = (userId) =>
+  jwt.sign({ purpose: STATE_PURPOSE }, readSecret(), {
+    subject: String(userId),
+    expiresIn: STATE_TTL,
+  });
+
+const verifyState = (state) => {
+  try {
+    const payload = jwt.verify(String(state || ""), readSecret());
+
+    if (payload?.purpose !== STATE_PURPOSE || !payload.sub) {
+      throw new Error("wrong purpose");
+    }
+
+    return String(payload.sub);
+  } catch {
+    throw new MailImportError(
+      "This sign-in link is old or not valid. Start the Gmail connection again.",
+      { statusCode: 400, code: "GMAIL_INVALID_STATE" },
+    );
+  }
+};
+
+const publicStatus = (record) => ({
+  provider: PROVIDER,
+  configured: gmail.isConfigured(),
+  connected: Boolean(record),
+  email: record?.email || "",
+  connectedAt: record?.connectedAt || null,
+  lastFetchedAt: record?.lastFetchedAt || null,
+});
+
+const getStatus = async (userId) => {
+  const record = await MailConnectionModel.findOne({
+    userID: userId,
+    provider: PROVIDER,
+  })
+    .select("email connectedAt lastFetchedAt")
+    .lean();
+
+  return publicStatus(record);
+};
+
+/** The consent URL for this user. Fails early when the server has no keys. */
+const createAuthUrl = async (userId) => ({
+  url: gmail.buildAuthUrl(signState(userId)),
+});
+
+/**
+ * Stores the mailbox after the consent screen. Called from the redirect, so it
+ * trusts only the signed state, never a header or a cookie.
+ */
+const completeConnection = async ({ state, code, error }) => {
+  const userId = verifyState(state);
+
+  if (error) {
+    throw new MailImportError("Gmail access was not granted.", {
+      statusCode: 409,
+      code: "GMAIL_DENIED",
+      reason: String(error).slice(0, 60),
+    });
+  }
+
+  if (!code) {
+    throw new MailImportError("Gmail did not return a sign-in code.", {
+      statusCode: 400,
+      code: "GMAIL_INVALID_STATE",
+    });
+  }
+
+  const tokens = await gmail.exchangeCode(code);
+  const email = await gmail
+    .fetchMailboxEmail(tokens.accessToken)
+    .catch(() => "");
+
+  await MailConnectionModel.findOneAndUpdate(
+    { userID: userId, provider: PROVIDER },
+    {
+      $set: {
+        ...vault.encryptPassword(tokens.refreshToken),
+        provider: PROVIDER,
+        email,
+        scopes: tokens.scope ? tokens.scope.split(" ").slice(0, 10) : [],
+        connectedAt: new Date(),
+        lastFetchedAt: null,
+      },
+    },
+    { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true },
+  );
+
+  return { userId, email };
+};
+
+const disconnect = async (userId) => {
+  const result = await MailConnectionModel.deleteOne({
+    userID: userId,
+    provider: PROVIDER,
+  });
+
+  return { disconnected: result.deletedCount > 0 };
+};
+
+/** Decrypts the saved refresh token and trades it for an access token. */
+const loadAccessToken = async (userId, fetchImpl) => {
+  const record = await MailConnectionModel.findOne({
+    userID: userId,
+    provider: PROVIDER,
+  }).select("email +encryptedRefreshToken +iv +authTag");
+
+  if (!record) {
+    throw new MailImportError("Connect Gmail before reading statement mails.", {
+      statusCode: 409,
+      code: "GMAIL_NOT_CONNECTED",
+    });
+  }
+
+  // A rotated secret makes an old row unreadable; that is a reconnect, not a
+  // server error.
+  const readRefreshToken = () => {
+    try {
+      return vault.decryptPassword(record);
+    } catch {
+      return "";
+    }
+  };
+
+  const refreshToken = readRefreshToken();
+
+  if (!refreshToken) {
+    throw new MailImportError(
+      "The saved Gmail access cannot be read. Connect Gmail again.",
+      { statusCode: 409, code: "GMAIL_RECONNECT_REQUIRED" },
+    );
+  }
+
+  const accessToken = await gmail.refreshAccessToken(refreshToken, fetchImpl);
+
+  return { accessToken, record };
+};
+
+/** Statement mails with at least one PDF attachment. */
+const listStatementMails = async (userId, { days = 30 } = {}, fetchImpl) => {
+  const { accessToken, record } = await loadAccessToken(userId, fetchImpl);
+
+  const ids = await gmail.listMessageIds(accessToken, { days, fetchImpl });
+
+  const messages = await Promise.all(
+    ids.map((id) =>
+      gmail.getMessage(accessToken, id, fetchImpl).catch(() => null),
+    ),
+  );
+
+  const mails = messages
+    .filter(Boolean)
+    .map(gmail.summarizeMessage)
+    .filter((mail) => mail.attachments.length > 0);
+
+  await MailConnectionModel.updateOne(
+    { _id: record._id },
+    { $set: { lastFetchedAt: new Date() } },
+  );
+
+  return {
+    days,
+    mailbox: record.email || "",
+    scanned: ids.length,
+    mails,
+  };
+};
+
+/**
+ * Downloads one attachment into memory and runs the existing parser on it.
+ * Nothing is written to the ledger; the user still reviews and confirms.
+ */
+const importAttachment = async (userId, payload) => {
+  const { accessToken } = await loadAccessToken(userId);
+
+  const buffer = await gmail.downloadAttachment(accessToken, {
+    messageId: payload.messageId,
+    attachmentId: payload.attachmentId,
+  });
+
+  const preview = await statementService.previewStatement(userId, {
+    file: {
+      buffer,
+      originalname: "gmail-statement.pdf",
+      mimetype: "application/pdf",
+      size: buffer.length,
+    },
+    bankName: payload.bankName,
+    password: payload.password,
+    useSavedPassword: payload.useSavedPassword === true,
+    savePassword: payload.savePassword === true,
+    firstName: payload.firstName,
+    dob: payload.dob,
+    last4AccountOrMobile: payload.last4AccountOrMobile,
+  });
+
+  return { ...preview, source: "gmail" };
+};
+
+module.exports = {
+  PROVIDER,
+  signState,
+  verifyState,
+  getStatus,
+  createAuthUrl,
+  completeConnection,
+  disconnect,
+  listStatementMails,
+  importAttachment,
+};
