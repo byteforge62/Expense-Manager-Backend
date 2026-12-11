@@ -1,0 +1,110 @@
+const request = require("supertest");
+
+const app = require("../../app");
+
+jest.mock("../../src/modules/mail-import/services/gmailOAuth.service", () => ({
+  isConfigured: jest.fn(() => true),
+  buildAuthUrl: jest.fn(() => "https://accounts.google.com/o/oauth2/v2/auth"),
+  exchangeCode: jest.fn(),
+  refreshAccessToken: jest.fn(),
+  fetchMailboxEmail: jest.fn(),
+  listMessageIds: jest.fn(),
+  getMessage: jest.fn(),
+  summarizeMessage: jest.fn((message) => message),
+  downloadAttachment: jest.fn(),
+}));
+
+const gmail = require("../../src/modules/mail-import/services/gmailOAuth.service");
+const mailService = require("../../src/modules/mail-import/services/mailImport.service");
+const MailConnectionModel = require("../../src/modules/mail-import/models/MailConnectionModel");
+
+jest.setTimeout(60000);
+
+// A linked mailbox must keep a usable refresh token. The vault names its
+// cipher text `encryptedPassword` while the mail row names it
+// `encryptedRefreshToken`; a spread of the vault result stored no token, and
+// every later read looked like a revoked Google grant.
+
+const GOOGLE_ENV = {
+  GOOGLE_CLIENT_ID: "client-123.apps.googleusercontent.com",
+  GOOGLE_CLIENT_SECRET: "secret-456",
+  GOOGLE_OAUTH_REDIRECT_URL:
+    "https://api.example.com/api/mail-import/gmail/callback",
+};
+
+describe("Mail import connection", () => {
+  let userID;
+  let savedEnv;
+
+  beforeAll(async () => {
+    savedEnv = { ...process.env };
+    Object.assign(process.env, GOOGLE_ENV);
+
+    const response = await request(app).post("/api/user").send({
+      name: "Mail Owner",
+      email: `mailconnect_${Date.now()}@mail.com`,
+      password: "Password123",
+    });
+
+    expect(response.statusCode).toBe(201);
+    userID = response.body.data._id;
+  });
+
+  afterAll(() => {
+    for (const key of Object.keys(GOOGLE_ENV)) {
+      if (savedEnv[key] === undefined) delete process.env[key];
+      else process.env[key] = savedEnv[key];
+    }
+  });
+
+  test("saves the refresh token and reads the mailbox with it", async () => {
+    gmail.exchangeCode.mockResolvedValue({
+      refreshToken: "refresh-token-abc",
+      accessToken: "access-token-xyz",
+      scope: "https://www.googleapis.com/auth/gmail.readonly",
+    });
+    gmail.fetchMailboxEmail.mockResolvedValue("owner@example.com");
+    gmail.refreshAccessToken.mockResolvedValue("fresh-access-token");
+    gmail.listMessageIds.mockResolvedValue([]);
+
+    await mailService.completeConnection({
+      state: mailService.signState(userID),
+      code: "one-time-code",
+    });
+
+    const record = await MailConnectionModel.findOne({ userID })
+      .select("+encryptedRefreshToken +iv +authTag")
+      .lean();
+
+    expect(record.email).toBe("owner@example.com");
+    expect(record.encryptedRefreshToken).toBeTruthy();
+    expect(record.encryptedRefreshToken).not.toContain("refresh-token-abc");
+    expect(record.iv).toBeTruthy();
+    expect(record.authTag).toBeTruthy();
+
+    const list = await mailService.listStatementMails(userID, { days: 7 });
+
+    expect(gmail.refreshAccessToken).toHaveBeenCalledWith(
+      "refresh-token-abc",
+      undefined,
+    );
+    expect(list).toMatchObject({
+      mailbox: "owner@example.com",
+      scanned: 0,
+      mails: [],
+    });
+  });
+
+  test("asks for a reconnect when the grant is gone", async () => {
+    gmail.refreshAccessToken.mockRejectedValueOnce(
+      Object.assign(new Error("Google ended access"), {
+        statusCode: 409,
+        code: "GMAIL_RECONNECT_REQUIRED",
+      }),
+    );
+
+    await expect(
+      mailService.listStatementMails(userID, { days: 7 }),
+    ).rejects.toMatchObject({ code: "GMAIL_RECONNECT_REQUIRED" });
+  });
+});

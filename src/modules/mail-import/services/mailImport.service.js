@@ -105,11 +105,18 @@ const completeConnection = async ({ state, code, error }) => {
     .fetchMailboxEmail(tokens.accessToken)
     .catch(() => "");
 
+  // The vault names its cipher text `encryptedPassword`. The mail row needs
+  // `encryptedRefreshToken`, so the fields are mapped and never spread: a
+  // spread would be stripped as an unknown path and leave no saved token.
+  const sealed = vault.encryptPassword(tokens.refreshToken);
+
   await MailConnectionModel.findOneAndUpdate(
     { userID: userId, provider: PROVIDER },
     {
       $set: {
-        ...vault.encryptPassword(tokens.refreshToken),
+        encryptedRefreshToken: sealed.encryptedPassword,
+        iv: sealed.iv,
+        authTag: sealed.authTag,
         provider: PROVIDER,
         email,
         scopes: tokens.scope ? tokens.scope.split(" ").slice(0, 10) : [],
@@ -150,7 +157,11 @@ const loadAccessToken = async (userId, fetchImpl) => {
   // server error.
   const readRefreshToken = () => {
     try {
-      return vault.decryptPassword(record);
+      return vault.decryptPassword({
+        encryptedPassword: record.encryptedRefreshToken,
+        iv: record.iv,
+        authTag: record.authTag,
+      });
     } catch {
       return "";
     }
