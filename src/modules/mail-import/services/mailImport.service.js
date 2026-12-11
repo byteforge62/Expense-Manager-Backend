@@ -5,6 +5,7 @@ const statementService = require("../../bank-statements/bankStatement.service");
 const MailConnectionModel = require("../models/MailConnectionModel");
 const gmail = require("./gmailOAuth.service");
 const { MailImportError } = require("../mailImport.errors");
+const logger = require("../../../infrastructure/logger");
 
 // Gmail import: link a mailbox, list statement mails, parse one attachment.
 //
@@ -213,8 +214,36 @@ const loadAccessToken = async (userId, fetchImpl) => {
   return { accessToken, record };
 };
 
+/**
+ * Google said the grant is gone. The saved row is useless from now on, so it
+ * is removed and the card offers Connect Gmail instead of a dead link.
+ */
+const dropDeadConnection = async (userId) => {
+  try {
+    await MailConnectionModel.deleteOne({ userID: userId, provider: PROVIDER });
+  } catch (error) {
+    // A failed cleanup must not hide the reconnect error the user needs.
+    logger.warn("mail_import.connection_delete_failed", {
+      userID: String(userId),
+      error,
+    });
+  }
+};
+
+const withReconnectCleanup = async (userId, run) => {
+  try {
+    return await run();
+  } catch (error) {
+    if (error?.code === "GMAIL_RECONNECT_REQUIRED") {
+      await dropDeadConnection(userId);
+    }
+
+    throw error;
+  }
+};
+
 /** Statement mails with at least one PDF attachment. */
-const listStatementMails = async (userId, { days = 30 } = {}, fetchImpl) => {
+const collectStatementMails = async (userId, { days = 30 } = {}, fetchImpl) => {
   const { accessToken, record } = await loadAccessToken(userId, fetchImpl);
 
   const ids = await gmail.listMessageIds(accessToken, { days, fetchImpl });
@@ -247,7 +276,7 @@ const listStatementMails = async (userId, { days = 30 } = {}, fetchImpl) => {
  * Downloads one attachment into memory and runs the existing parser on it.
  * Nothing is written to the ledger; the user still reviews and confirms.
  */
-const importAttachment = async (userId, payload) => {
+const parseMailAttachment = async (userId, payload) => {
   const { accessToken } = await loadAccessToken(userId);
 
   const buffer = await gmail.downloadAttachment(accessToken, {
@@ -273,6 +302,15 @@ const importAttachment = async (userId, payload) => {
 
   return { ...preview, source: "gmail" };
 };
+
+// Every read path clears a dead link, whichever Google call reported it.
+const listStatementMails = (userId, options = {}, fetchImpl) =>
+  withReconnectCleanup(userId, () =>
+    collectStatementMails(userId, options, fetchImpl),
+  );
+
+const importAttachment = (userId, payload) =>
+  withReconnectCleanup(userId, () => parseMailAttachment(userId, payload));
 
 module.exports = {
   PROVIDER,

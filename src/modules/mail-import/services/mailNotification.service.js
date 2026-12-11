@@ -166,6 +166,19 @@ const runDailyStatementMailCheck = async () => {
         skipped += result.skipped;
       } catch (error) {
         failures += 1;
+
+        // A revoked grant makes the row useless. Remove it so the page offers
+        // Connect Gmail again, and keep sweeping the other mailboxes.
+        if (error?.code === "GMAIL_RECONNECT_REQUIRED") {
+          await MailConnectionModel.deleteOne({ _id: connection._id }).catch(
+            (deleteError) =>
+              logger.warn("mail_sweep.connection_delete_failed", {
+                userID: String(connection.userID),
+                error: deleteError,
+              }),
+          );
+        }
+
         logger.error("mail_sweep.connection_failed", {
           userID: String(connection.userID),
           error,

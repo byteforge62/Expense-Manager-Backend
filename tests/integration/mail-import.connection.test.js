@@ -107,9 +107,40 @@ describe("Mail import connection", () => {
     await expect(
       mailService.listStatementMails(userID, { days: 7 }),
     ).rejects.toMatchObject({ code: "GMAIL_RECONNECT_REQUIRED" });
+
+    // The stale link is gone, so the page offers Connect Gmail again.
+    expect(await MailConnectionModel.findOne({ userID })).toBeNull();
+  });
+
+  test("clears the link when the import path sees a dead grant", async () => {
+    await mailService.completeConnection({
+      state: mailService.signState(userID),
+      code: "one-time-code",
+    });
+
+    gmail.refreshAccessToken.mockRejectedValueOnce(
+      Object.assign(new Error("Google ended access"), {
+        statusCode: 409,
+        code: "GMAIL_RECONNECT_REQUIRED",
+      }),
+    );
+
+    await expect(
+      mailService.importAttachment(userID, {
+        messageId: "msg-1",
+        attachmentId: "att-1",
+        bankName: "Bank of Baroda",
+      }),
+    ).rejects.toMatchObject({ code: "GMAIL_RECONNECT_REQUIRED" });
+    expect(await MailConnectionModel.findOne({ userID })).toBeNull();
   });
 
   test("disconnecting removes the access at Google", async () => {
+    await mailService.completeConnection({
+      state: mailService.signState(userID),
+      code: "one-time-code",
+    });
+
     gmail.revokeToken.mockResolvedValueOnce({ revoked: true });
 
     const result = await mailService.disconnect(userID);

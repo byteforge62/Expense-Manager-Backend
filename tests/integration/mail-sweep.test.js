@@ -182,6 +182,9 @@ describe("Daily statement mail sweep", () => {
     const result = await runDailyStatementMailCheck();
 
     expect(result).toMatchObject({ mailboxes: 2, failures: 1, notified: 1 });
+    // The dead link is removed; the healthy one stays.
+    expect(await MailConnectionModel.findOne({ userID: brokenUser })).toBeNull();
+    expect(await MailConnectionModel.findOne({ userID: goodUser })).not.toBeNull();
     expect(
       await NotificationModel.countDocuments({
         userID: goodUser,
