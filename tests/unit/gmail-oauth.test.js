@@ -119,6 +119,45 @@ describe("token exchange", () => {
   });
 });
 
+describe("access removal", () => {
+  test("revokes the refresh token at Google", async () => {
+    const calls = [];
+    const fetchImpl = async (url, init) => {
+      calls.push({ url, init });
+
+      return jsonResponse({}, true, 200);
+    };
+
+    expect(await gmail.revokeToken("refresh-1", fetchImpl)).toEqual({
+      revoked: true,
+    });
+    expect(calls[0].url).toBe("https://oauth2.googleapis.com/revoke");
+    expect(calls[0].init.method).toBe("POST");
+    expect(String(calls[0].init.body)).toContain("token=refresh-1");
+  });
+
+  test("treats an already revoked token as removed", async () => {
+    const fetchImpl = async () =>
+      jsonResponse({ error: "invalid_token" }, false, 400);
+
+    expect(await gmail.revokeToken("refresh-1", fetchImpl)).toEqual({
+      revoked: true,
+    });
+  });
+
+  test("reports a failed removal so the link is kept", async () => {
+    const fetchImpl = async () =>
+      jsonResponse({ error: "server_error" }, false, 500);
+
+    await expect(
+      gmail.revokeToken("refresh-1", fetchImpl),
+    ).rejects.toMatchObject({
+      code: "GMAIL_REVOKE_FAILED",
+      statusCode: 502,
+    });
+  });
+});
+
 describe("statement search", () => {
   test("asks only for recent PDF mails in the inbox", () => {
     const query = gmail.buildSearchQuery(30);

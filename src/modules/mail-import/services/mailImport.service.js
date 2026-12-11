@@ -130,13 +130,45 @@ const completeConnection = async ({ state, code, error }) => {
   return { userId, email };
 };
 
-const disconnect = async (userId) => {
-  const result = await MailConnectionModel.deleteOne({
+/**
+ * Removes the link. Google keeps the grant until the token itself is revoked,
+ * so a plain row delete would leave FinTrack able to read the mailbox. The row
+ * is deleted only after Google confirms, or after the token is known to be
+ * unusable, so a failed revoke can be retried.
+ */
+const disconnect = async (userId, fetchImpl) => {
+  const record = await MailConnectionModel.findOne({
     userID: userId,
     provider: PROVIDER,
-  });
+  }).select("+encryptedRefreshToken +iv +authTag");
 
-  return { disconnected: result.deletedCount > 0 };
+  if (!record) {
+    return { disconnected: false, revoked: false };
+  }
+
+  const readRefreshToken = () => {
+    try {
+      return vault.decryptPassword({
+        encryptedPassword: record.encryptedRefreshToken,
+        iv: record.iv,
+        authTag: record.authTag,
+      });
+    } catch {
+      return "";
+    }
+  };
+
+  const refreshToken = readRefreshToken();
+
+  // An unreadable token cannot be used by anyone, so there is nothing left to
+  // revoke at Google.
+  if (refreshToken) {
+    await gmail.revokeToken(refreshToken, fetchImpl);
+  }
+
+  const result = await MailConnectionModel.deleteOne({ _id: record._id });
+
+  return { disconnected: result.deletedCount > 0, revoked: Boolean(refreshToken) };
 };
 
 /** Decrypts the saved refresh token and trades it for an access token. */

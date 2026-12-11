@@ -88,11 +88,17 @@ const gmailCallback = async (req, res) => {
   }
 };
 
-const disconnect = asyncHandler(async (req, res) => {
-  const result = await service.disconnect(req.user.id);
+const disconnect = async (req, res, next) => {
+  try {
+    const result = await service.disconnect(req.user.id);
 
-  return sendSuccess(res, 200, "Gmail disconnected", result);
-});
+    return sendSuccess(res, 200, "Gmail disconnected", result);
+  } catch (error) {
+    if (replied(error)) return sendMailError(res, req, error);
+
+    return next(error);
+  }
+};
 
 const getMessages = async (req, res, next) => {
   try {

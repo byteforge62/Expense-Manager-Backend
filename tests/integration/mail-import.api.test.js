@@ -168,6 +168,6 @@ describe("Mail import API", () => {
     );
 
     expect(response.statusCode).toBe(200);
-    expect(response.body.data).toEqual({ disconnected: false });
+    expect(response.body.data).toEqual({ disconnected: false, revoked: false });
   });
 });

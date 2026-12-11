@@ -11,6 +11,7 @@ const GMAIL_READONLY_SCOPE = "https://www.googleapis.com/auth/gmail.readonly";
 
 const AUTH_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth";
 const TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token";
+const REVOKE_ENDPOINT = "https://oauth2.googleapis.com/revoke";
 const GMAIL_BASE = "https://gmail.googleapis.com/gmail/v1/users/me";
 
 const MAX_MESSAGES = 10;
@@ -150,6 +151,42 @@ const refreshAccessToken = async (refreshToken, fetchImpl = globalThis.fetch) =>
   }
 
   return payload.access_token;
+};
+
+/**
+ * Removes FinTrack from the mailbox at Google. Revoking the refresh token drops
+ * the whole grant, so no copy of the token can read mail again. An
+ * `invalid_token` answer means the grant is already gone, which is the result
+ * the caller wants.
+ */
+const revokeToken = async (refreshToken, fetchImpl = globalThis.fetch) => {
+  const token = String(refreshToken || "").trim();
+
+  if (!token) {
+    return { revoked: true };
+  }
+
+  const response = await fetchImpl(REVOKE_ENDPOINT, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ token }).toString(),
+  });
+
+  if (response.ok) {
+    return { revoked: true };
+  }
+
+  const payload = await response.json().catch(() => ({}));
+  const reason = String(payload?.error || "").slice(0, 40);
+
+  if (reason === "invalid_token") {
+    return { revoked: true };
+  }
+
+  throw new MailImportError(
+    "Google did not confirm that access was removed. Try again.",
+    { statusCode: 502, code: "GMAIL_REVOKE_FAILED", reason },
+  );
 };
 
 const callGmail = async (url, accessToken, fetchImpl) => {
@@ -356,6 +393,7 @@ module.exports = {
   buildAuthUrl,
   exchangeCode,
   refreshAccessToken,
+  revokeToken,
   fetchMailboxEmail,
   buildSearchQuery,
   listMessageIds,

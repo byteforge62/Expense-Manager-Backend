@@ -7,6 +7,7 @@ jest.mock("../../src/modules/mail-import/services/gmailOAuth.service", () => ({
   buildAuthUrl: jest.fn(() => "https://accounts.google.com/o/oauth2/v2/auth"),
   exchangeCode: jest.fn(),
   refreshAccessToken: jest.fn(),
+  revokeToken: jest.fn(),
   fetchMailboxEmail: jest.fn(),
   listMessageIds: jest.fn(),
   getMessage: jest.fn(),
@@ -106,5 +107,40 @@ describe("Mail import connection", () => {
     await expect(
       mailService.listStatementMails(userID, { days: 7 }),
     ).rejects.toMatchObject({ code: "GMAIL_RECONNECT_REQUIRED" });
+  });
+
+  test("disconnecting removes the access at Google", async () => {
+    gmail.revokeToken.mockResolvedValueOnce({ revoked: true });
+
+    const result = await mailService.disconnect(userID);
+
+    expect(gmail.revokeToken).toHaveBeenCalledWith(
+      "refresh-token-abc",
+      undefined,
+    );
+    expect(result).toEqual({ disconnected: true, revoked: true });
+    expect(await MailConnectionModel.findOne({ userID })).toBeNull();
+  });
+
+  test("keeps the link when Google does not confirm the removal", async () => {
+    await mailService.completeConnection({
+      state: mailService.signState(userID),
+      code: "one-time-code",
+    });
+
+    gmail.revokeToken.mockRejectedValueOnce(
+      Object.assign(new Error("Google did not confirm"), {
+        statusCode: 502,
+        code: "GMAIL_REVOKE_FAILED",
+      }),
+    );
+
+    await expect(mailService.disconnect(userID)).rejects.toMatchObject({
+      code: "GMAIL_REVOKE_FAILED",
+    });
+    expect(await MailConnectionModel.findOne({ userID })).not.toBeNull();
+
+    gmail.revokeToken.mockResolvedValueOnce({ revoked: true });
+    await mailService.disconnect(userID);
   });
 });
