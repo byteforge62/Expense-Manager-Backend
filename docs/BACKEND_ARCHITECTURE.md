@@ -31,6 +31,7 @@ Background infrastructure (started from server.js only)
                  ├── budgets.monitor
                  ├── intelligence.refresh
                  ├── summaries.reconcile
+                 ├── mail.statements.daily
                  ├── notifications.retention
                  └── operations.retention
 ```

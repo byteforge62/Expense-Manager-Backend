@@ -116,6 +116,7 @@ unless `JOBS_ENABLED=false` (default off in tests). Each run takes a distributed
 | `budgets.monitor` | 15 min | 60 s | 120 s | Recompute utilisation, emit threshold alerts once per level |
 | `intelligence.refresh` | 15 min | 90 s | 180 s | Rebuild dirty financial-intelligence state |
 | `summaries.reconcile` | 6 h | — | 300 s | Rebuild summaries for the lookback window |
+| `mail.statements.daily` | 24 h | 2 min | 300 s | Read each linked Gmail mailbox and notify once per new statement mail |
 | `notifications.retention` | 6 h | — | 60 s | Purge expired/old notifications |
 | `operations.retention` | 6 h | — | 60 s | Purge old job runs, outbox and processed events |
 

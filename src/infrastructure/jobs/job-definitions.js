@@ -9,6 +9,9 @@ const {
 const {
   runSummaryReconciliation,
 } = require("../../modules/summaries/summaries.service");
+const {
+  runDailyStatementMailCheck,
+} = require("../../modules/mail-import/services/mailNotification.service");
 
 /**
  * Background job catalogue.
@@ -75,6 +78,18 @@ const buildJobDefinitions = () => {
       intervalMs: 6 * HOUR,
       timeoutMs: 300_000,
       idempotencyKeyFactory: (now) => `summaries.reconcile:${utcDateKey(now)}`,
+    },
+    {
+      // One pass a day over every linked Gmail mailbox. The notification for
+      // each mail is keyed by the Gmail message id, so a restart or a second
+      // run in the same UTC day cannot notify twice.
+      name: "mail.statements.daily",
+      handler: runDailyStatementMailCheck,
+      intervalMs: 24 * HOUR,
+      timeoutMs: 300_000,
+      initialDelayMs: 2 * MINUTE,
+      idempotencyKeyFactory: (now) =>
+        `mail.statements.daily:${utcDateKey(now)}`,
     },
     {
       name: "notifications.retention",
