@@ -31,9 +31,24 @@ const vaultBankParamSchema = z.object({
     .max(80, "Bank name is too long"),
 });
 
-const importsQuerySchema = z.object({
-  limit: z.coerce.number().int().min(1).max(100).optional(),
-});
+const isoDaySchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD");
+
+const importsQuerySchema = z
+  .object({
+    limit: z.coerce.number().int().min(1).max(100).optional(),
+    // A saved account id, or "none" for rows still without an account.
+    account: z.union([objectIdSchema, z.literal("none")]).optional(),
+    type: z.enum(["DEBIT", "CREDIT"]).optional(),
+    from: isoDaySchema.optional(),
+    to: isoDaySchema.optional(),
+    search: z.string().trim().max(80).optional(),
+  })
+  .refine((value) => !value.from || !value.to || value.from <= value.to, {
+    message: "The from date must not be after the to date",
+    path: ["from"],
+  });
 
 const assignAccountSchema = z.object({
   accountID: objectIdSchema,

@@ -43,18 +43,17 @@ const parseStatement = async (req, res, next) => {
 
 /** Saved statement rows, newest first, with a total per saved account. */
 const listImportedRows = asyncHandler(async (req, res) => {
-  const result = await service.listImportedRows(req.user.id, {
-    limit: req.query.limit,
-  });
+  const result = await service.listImportedRows(req.user.id, req.query);
 
   return sendSuccess(res, 200, "Imported statement rows fetched successfully", result);
 });
 
-/** Names one saved account on every saved row that has none. */
+/** Names one saved account on the saved rows that have none. */
 const assignStatementAccount = asyncHandler(async (req, res) => {
   const result = await service.assignAccountToUnassignedRows(
     req.user.id,
     req.body.accountID,
+    req.query,
   );
 
   return sendSuccess(res, 200, "Account set on the imported rows", result);

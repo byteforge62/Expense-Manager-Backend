@@ -521,23 +521,61 @@ const accountOf = (accountId, accountsById) => {
 };
 
 /**
+ * The row filter for the list, the count and the totals, so the numbers on
+ * screen always match the rows that pass the filters.
+ */
+const importedRowsFilter = (
+  userId,
+  { account, type, from, to, search } = {},
+) => {
+  const filter = { userID: new mongoose.Types.ObjectId(String(userId)) };
+
+  if (account === "none") filter.bankAccountID = null;
+  else if (account) filter.bankAccountID = new mongoose.Types.ObjectId(account);
+
+  if (type) filter.type = type;
+
+  if (from || to) {
+    filter.isoDate = {
+      ...(from ? { $gte: from } : {}),
+      ...(to ? { $lte: to } : {}),
+    };
+  }
+
+  const text = String(search || "").trim();
+
+  if (text) {
+    const pattern = new RegExp(escapeRegex(text), "i");
+
+    filter.$or = [
+      { description: pattern },
+      { merchantOrPayee: pattern },
+      { categoryName: pattern },
+    ];
+  }
+
+  return filter;
+};
+
+/**
  * The statement rows the user saved, newest first, with a simple total per
- * saved account. The totals cover every saved row, not just the listed ones.
+ * saved account. The filters apply to the rows, the count and the totals.
  * Rows imported without an account are grouped as "No account".
  */
-const listImportedRows = async (userId, { limit } = {}) => {
+const listImportedRows = async (userId, { limit, ...filters } = {}) => {
   const size = Math.min(
     Math.max(Number(limit) || MAX_LEDGER_ROWS, 1),
     MAX_LEDGER_ROWS,
   );
+  const filter = importedRowsFilter(userId, filters);
 
   const [rows, groups, totalRows, accounts] = await Promise.all([
-    BankStatementTransactionModel.find({ userID: userId })
+    BankStatementTransactionModel.find(filter)
       .sort({ isoDate: -1, createdAt: -1 })
       .limit(size)
       .lean(),
     BankStatementTransactionModel.aggregate([
-      { $match: { userID: new mongoose.Types.ObjectId(String(userId)) } },
+      { $match: filter },
       {
         $group: {
           _id: { account: "$bankAccountID", type: "$type" },
@@ -546,7 +584,7 @@ const listImportedRows = async (userId, { limit } = {}) => {
         },
       },
     ]),
-    BankStatementTransactionModel.countDocuments({ userID: userId }),
+    BankStatementTransactionModel.countDocuments(filter),
     bankAccounts.listAccounts(userId),
   ]);
 
@@ -601,16 +639,19 @@ const listImportedRows = async (userId, { limit } = {}) => {
 };
 
 /**
- * Names one saved account on every row that has none, so imports made before
- * accounts existed can still show where they came from.
+ * Names one saved account on the rows that have none, so imports made before
+ * accounts existed can still show where they came from. The filters limit
+ * the change to the rows the user can see.
  */
-const assignAccountToUnassignedRows = async (userId, accountID) => {
+const assignAccountToUnassignedRows = async (userId, accountID, filters = {}) => {
   const account = await bankAccounts.findOwnedAccount(userId, accountID);
+  const filter = importedRowsFilter(userId, filters);
 
-  const result = await BankStatementTransactionModel.updateMany(
-    { userID: userId, bankAccountID: null },
-    { $set: { bankAccountID: account._id } },
-  );
+  filter.bankAccountID = null;
+
+  const result = await BankStatementTransactionModel.updateMany(filter, {
+    $set: { bankAccountID: account._id },
+  });
 
   return {
     updated: result.modifiedCount || 0,

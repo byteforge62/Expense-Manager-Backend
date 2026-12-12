@@ -79,7 +79,7 @@ routes.get(
 
 routes.patch(
   "/imports/account",
-  validate({ body: assignAccountSchema }),
+  validate({ query: importsQuerySchema, body: assignAccountSchema }),
   controller.assignStatementAccount,
 );
 

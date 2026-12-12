@@ -158,6 +158,66 @@ describe("Imported statement rows", () => {
     expect(response.body.data.accounts).toHaveLength(2);
   });
 
+  test("filters the rows, the count and the totals", async () => {
+    const credits = await auth(
+      request(server).get("/api/bank-statements/imports?type=CREDIT"),
+    );
+
+    expect(credits.statusCode).toBe(200);
+    expect(credits.body.data.totalRows).toBe(1);
+    expect(credits.body.data.rows).toHaveLength(1);
+    expect(credits.body.data.accounts).toEqual([
+      expect.objectContaining({ count: 1, debit: 0, credit: 900 }),
+    ]);
+
+    const withoutAccount = await auth(
+      request(server).get("/api/bank-statements/imports?account=none"),
+    );
+
+    expect(withoutAccount.body.data.totalRows).toBe(1);
+    expect(withoutAccount.body.data.rows[0].account).toBeNull();
+
+    const byAccount = await auth(
+      request(server).get(`/api/bank-statements/imports?account=${accountId}`),
+    );
+
+    expect(byAccount.body.data.totalRows).toBe(2);
+
+    const search = await auth(
+      request(server).get("/api/bank-statements/imports?search=coffee"),
+    );
+
+    expect(search.body.data.totalRows).toBe(2);
+
+    const dated = await auth(
+      request(server).get(
+        "/api/bank-statements/imports?from=2026-04-03&to=2026-04-03",
+      ),
+    );
+
+    expect(dated.body.data.totalRows).toBe(1);
+    expect(dated.body.data.rows[0].type).toBe("CREDIT");
+  });
+
+  test("refuses a date range that goes backwards", async () => {
+    const response = await auth(
+      request(server).get(
+        "/api/bank-statements/imports?from=2026-04-05&to=2026-04-01",
+      ),
+    );
+
+    expect(response.statusCode).toBe(400);
+  });
+
+  test("sets the account only on the rows that pass the filters", async () => {
+    const response = await auth(
+      request(server).patch("/api/bank-statements/imports/account?type=DEBIT"),
+    ).send({ accountID: accountId });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.body.data.updated).toBe(0);
+  });
+
   test("sets one saved account on the rows without one", async () => {
     const response = await auth(
       request(server).patch("/api/bank-statements/imports/account"),
