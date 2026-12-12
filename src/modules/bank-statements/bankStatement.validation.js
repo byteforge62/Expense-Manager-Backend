@@ -50,6 +50,9 @@ const confirmTransactionSchema = z.object({
 const confirmStatementSchema = z.object({
   bankName: bankNameSchema.default("Bank of Baroda"),
   fileName: z.string().trim().max(160).optional(),
+  // The saved account the statement belongs to. Optional, so an import
+  // without a saved account still works.
+  bankAccountID: objectIdSchema.optional(),
   // Kept well under the 100 kb JSON body limit so one review can always be
   // submitted; larger statements are confirmed in sequential batches.
   transactions: z

@@ -5,6 +5,7 @@ const { escapeRegex } = require("../../utils/list-query");
 
 const BankStatementTransactionModel = require("./models/BankStatementTransactionModel");
 const { StatementError } = require("./bankStatement.errors");
+const bankAccounts = require("../bank-accounts/bankAccount.service");
 const vault = require("./services/statementVault.service");
 const parser = require("./services/statementParser.service");
 const normalizer = require("./services/transactionNormalizer.service");
@@ -324,7 +325,11 @@ const resolveExpenseCategory = async (name) => {
   return id;
 };
 
-const writeStatementRow = async (userId, row, { requestId, bankName, fileName }) => {
+const writeStatementRow = async (
+  userId,
+  row,
+  { requestId, bankName, fileName, account },
+) => {
   const isoDate = normalizer.toIsoDate(row.date);
 
   if (!isoDate) {
@@ -362,6 +367,7 @@ const writeStatementRow = async (userId, row, { requestId, bankName, fileName })
       paymentMode: row.paymentMode,
       categoryName: row.category || row.suggestedCategory,
       sourceFileName: fileName,
+      ...(account ? { bankAccountID: account._id } : {}),
     });
   } catch (error) {
     if (error.code === 11000) return { status: "duplicate" };
@@ -423,7 +429,7 @@ const writeStatementRow = async (userId, row, { requestId, bankName, fileName })
  */
 const confirmStatement = async (
   userId,
-  { transactions, bankName, fileName },
+  { transactions, bankName, fileName, bankAccountID },
   context = {},
 ) => {
   let imported = 0;
@@ -432,12 +438,16 @@ const confirmStatement = async (
 
   const errors = [];
 
+  // Refuse an account that belongs to someone else before any row is written.
+  const account = await bankAccounts.findOwnedAccount(userId, bankAccountID);
+
   for (const [index, row] of transactions.entries()) {
     try {
       const result = await writeStatementRow(userId, row, {
         requestId: context.requestId,
         bankName,
         fileName,
+        account,
       });
 
       if (result.status === "duplicate") duplicates += 1;
@@ -458,6 +468,13 @@ const confirmStatement = async (
     errors,
     bankName,
     fileName: fileName || null,
+    bankAccount: account
+      ? {
+          id: String(account._id),
+          bankName: account.bankName,
+          maskedNumber: bankAccounts.maskNumber(account.last4),
+        }
+      : null,
   };
 };
 

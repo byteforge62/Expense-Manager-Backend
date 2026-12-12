@@ -49,6 +49,13 @@ const BankStatementTransactionSchema = new Schema(
       type: String,
       maxlength: 80,
     },
+    // The saved account this statement belongs to. One mailbox can hold
+    // statements for several accounts, so the row names its own.
+    bankAccountID: {
+      type: Schema.Types.ObjectId,
+      ref: "bankaccount",
+      default: undefined,
+    },
     // The FinTrack records this row produced, kept for traceability.
     expenseID: { type: Schema.Types.ObjectId, ref: "expense" },
     incomeID: { type: Schema.Types.ObjectId, ref: "income" },
@@ -71,6 +78,11 @@ BankStatementTransactionSchema.index(
 BankStatementTransactionSchema.index(
   { userID: 1, isoDate: -1 },
   { name: "statement_import_user_date" },
+);
+
+BankStatementTransactionSchema.index(
+  { userID: 1, bankAccountID: 1, isoDate: -1 },
+  { name: "statement_import_user_account_date" },
 );
 
 module.exports = mongoose.model(
