@@ -35,6 +35,10 @@ const importsQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).optional(),
 });
 
+const assignAccountSchema = z.object({
+  accountID: objectIdSchema,
+});
+
 const confirmTransactionSchema = z.object({
   date: z.coerce.date(),
   type: z.enum(["DEBIT", "CREDIT"]),
@@ -80,6 +84,7 @@ module.exports = {
   vaultQuerySchema,
   vaultBankParamSchema,
   importsQuerySchema,
+  assignAccountSchema,
   confirmTransactionSchema,
   confirmStatementSchema,
 };

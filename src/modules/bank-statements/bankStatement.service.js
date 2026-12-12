@@ -600,6 +600,28 @@ const listImportedRows = async (userId, { limit } = {}) => {
   };
 };
 
+/**
+ * Names one saved account on every row that has none, so imports made before
+ * accounts existed can still show where they came from.
+ */
+const assignAccountToUnassignedRows = async (userId, accountID) => {
+  const account = await bankAccounts.findOwnedAccount(userId, accountID);
+
+  const result = await BankStatementTransactionModel.updateMany(
+    { userID: userId, bankAccountID: null },
+    { $set: { bankAccountID: account._id } },
+  );
+
+  return {
+    updated: result.modifiedCount || 0,
+    account: {
+      id: String(account._id),
+      bankName: account.bankName,
+      maskedNumber: bankAccounts.maskNumber(account.last4),
+    },
+  };
+};
+
 const getVault = (userId) => vault.listVaults(userId);
 
 const saveVault = (userId, bankName, password, passwordHint) =>
@@ -611,6 +633,7 @@ module.exports = {
   previewStatement,
   confirmStatement,
   listImportedRows,
+  assignAccountToUnassignedRows,
   getVault,
   saveVault,
   deleteVault,

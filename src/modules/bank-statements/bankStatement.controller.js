@@ -50,6 +50,16 @@ const listImportedRows = asyncHandler(async (req, res) => {
   return sendSuccess(res, 200, "Imported statement rows fetched successfully", result);
 });
 
+/** Names one saved account on every saved row that has none. */
+const assignStatementAccount = asyncHandler(async (req, res) => {
+  const result = await service.assignAccountToUnassignedRows(
+    req.user.id,
+    req.body.accountID,
+  );
+
+  return sendSuccess(res, 200, "Account set on the imported rows", result);
+});
+
 const confirmStatement = asyncHandler(async (req, res) => {
   const result = await service.confirmStatement(req.user.id, req.body, {
     requestId: req.id,
@@ -93,6 +103,7 @@ const deleteVault = asyncHandler(async (req, res) => {
 module.exports = {
   parseStatement,
   listImportedRows,
+  assignStatementAccount,
   confirmStatement,
   getVault,
   saveVault,

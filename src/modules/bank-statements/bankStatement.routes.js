@@ -14,6 +14,7 @@ const {
   vaultQuerySchema,
   vaultBankParamSchema,
   importsQuerySchema,
+  assignAccountSchema,
   confirmStatementSchema,
 } = require("./bankStatement.validation");
 
@@ -74,6 +75,12 @@ routes.get(
   "/imports",
   validate({ query: importsQuerySchema }),
   controller.listImportedRows,
+);
+
+routes.patch(
+  "/imports/account",
+  validate({ body: assignAccountSchema }),
+  controller.assignStatementAccount,
 );
 
 routes.post(

@@ -157,4 +157,41 @@ describe("Imported statement rows", () => {
     expect(response.body.data.totalRows).toBe(3);
     expect(response.body.data.accounts).toHaveLength(2);
   });
+
+  test("sets one saved account on the rows without one", async () => {
+    const response = await auth(
+      request(server).patch("/api/bank-statements/imports/account"),
+    ).send({ accountID: accountId });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.body.data).toMatchObject({
+      updated: 1,
+      account: { id: accountId, maskedNumber: "•••• 5678" },
+    });
+
+    const list = await auth(
+      request(server).get("/api/bank-statements/imports"),
+    );
+    const data = list.body.data;
+
+    expect(data.rows.every((entry) => entry.account?.id === accountId)).toBe(
+      true,
+    );
+    expect(data.accounts).toHaveLength(1);
+    expect(data.accounts[0]).toMatchObject({
+      count: 3,
+      debit: 600,
+      credit: 900,
+      account: { id: accountId, maskedNumber: "•••• 5678" },
+    });
+  });
+
+  test("sets nothing a second time", async () => {
+    const again = await auth(
+      request(server).patch("/api/bank-statements/imports/account"),
+    ).send({ accountID: accountId });
+
+    expect(again.statusCode).toBe(200);
+    expect(again.body.data.updated).toBe(0);
+  });
 });
