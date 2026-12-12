@@ -127,6 +127,12 @@ const importMail = async (req, res, next) => {
   }
 };
 
+const markImported = asyncHandler(async (req, res) => {
+  const result = await service.markMailImported(req.user.id, req.body);
+
+  return sendSuccess(res, 200, "Mail marked as imported", result);
+});
+
 module.exports = {
   getStatus,
   getAuthUrl,
@@ -134,4 +140,5 @@ module.exports = {
   disconnect,
   getMessages,
   importMail,
+  markImported,
 };

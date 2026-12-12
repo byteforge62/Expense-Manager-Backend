@@ -3,6 +3,7 @@ const jwt = require("jsonwebtoken");
 const vault = require("../../bank-statements/services/statementVault.service");
 const statementService = require("../../bank-statements/bankStatement.service");
 const MailConnectionModel = require("../models/MailConnectionModel");
+const MailImportModel = require("../models/MailImportModel");
 const gmail = require("./gmailOAuth.service");
 const { MailImportError } = require("../mailImport.errors");
 const logger = require("../../../infrastructure/logger");
@@ -259,6 +260,8 @@ const collectStatementMails = async (userId, { days = 30 } = {}, fetchImpl) => {
     .map(gmail.summarizeMessage)
     .filter((mail) => mail.attachments.length > 0);
 
+  const withImportMarks = await addImportMarks(userId, mails);
+
   await MailConnectionModel.updateOne(
     { _id: record._id },
     { $set: { lastFetchedAt: new Date() } },
@@ -268,8 +271,81 @@ const collectStatementMails = async (userId, { days = 30 } = {}, fetchImpl) => {
     days,
     mailbox: record.email || "",
     scanned: ids.length,
-    mails,
+    mails: withImportMarks,
   };
+};
+
+const attachmentKey = (messageId, attachmentId) =>
+  `${messageId}:${attachmentId}`;
+
+/** Adds `imported` and `importedAt` to each attachment the user saved. */
+const addImportMarks = async (userId, mails) => {
+  const attachments = mails.flatMap((mail) =>
+    mail.attachments.map((attachment) => ({
+      messageId: mail.messageId,
+      attachmentId: attachment.attachmentId,
+    })),
+  );
+
+  if (attachments.length === 0) {
+    return mails;
+  }
+
+  const records = await MailImportModel.find({
+    userID: userId,
+    provider: PROVIDER,
+    $or: attachments.map(({ messageId, attachmentId }) => ({
+      messageId,
+      attachmentId,
+    })),
+  })
+    .select("messageId attachmentId importedAt")
+    .lean();
+
+  const marks = new Map(
+    records.map((record) => [
+      attachmentKey(record.messageId, record.attachmentId),
+      record.importedAt,
+    ]),
+  );
+
+  return mails.map((mail) => ({
+    ...mail,
+    attachments: mail.attachments.map((attachment) => {
+      const importedAt = marks.get(
+        attachmentKey(mail.messageId, attachment.attachmentId),
+      );
+
+      return {
+        ...attachment,
+        imported: Boolean(importedAt),
+        importedAt: importedAt ? new Date(importedAt).toISOString() : null,
+      };
+    }),
+  }));
+};
+
+/**
+ * Remembers that the user saved this attachment. It is idempotent: saving the
+ * same rows again only moves the timestamp.
+ */
+const markMailImported = async (
+  userId,
+  { messageId, attachmentId, fileName = "", rowCount = 0 } = {},
+) => {
+  await MailImportModel.updateOne(
+    { userID: userId, provider: PROVIDER, messageId, attachmentId },
+    {
+      $set: {
+        fileName: String(fileName || ""),
+        rowCount: Number(rowCount) || 0,
+        importedAt: new Date(),
+      },
+    },
+    { upsert: true },
+  );
+
+  return { imported: true };
 };
 
 /**
@@ -322,4 +398,5 @@ module.exports = {
   disconnect,
   listStatementMails,
   importAttachment,
+  markMailImported,
 };

@@ -96,6 +96,40 @@ describe("Mail import connection", () => {
     });
   });
 
+  test("marks a saved attachment and shows it in the mail list", async () => {
+    gmail.listMessageIds.mockResolvedValue(["m-1", "m-2"]);
+    gmail.getMessage.mockImplementation(async (_token, id) => ({
+      messageId: id,
+      attachments: [
+        {
+          attachmentId: `att-${id}`,
+          fileName: `${id}.pdf`,
+          size: 100,
+          imported: false,
+        },
+      ],
+    }));
+
+    await mailService.markMailImported(userID, {
+      messageId: "m-1",
+      attachmentId: "att-m-1",
+      fileName: "m-1.pdf",
+      rowCount: 12,
+    });
+
+    const list = await mailService.listStatementMails(userID, { days: 7 });
+
+    const saved = list.mails.find((mail) => mail.messageId === "m-1");
+    const other = list.mails.find((mail) => mail.messageId === "m-2");
+
+    expect(saved.attachments[0]).toMatchObject({
+      imported: true,
+      fileName: "m-1.pdf",
+    });
+    expect(saved.attachments[0].importedAt).toBeTruthy();
+    expect(other.attachments[0].imported).toBe(false);
+  });
+
   test("asks for a reconnect when the grant is gone", async () => {
     gmail.refreshAccessToken.mockRejectedValueOnce(
       Object.assign(new Error("Google ended access"), {

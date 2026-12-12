@@ -27,6 +27,13 @@ const importSchema = z.object({
   last4AccountOrMobile: z.string().trim().max(20).optional(),
 });
 
+const markImportedSchema = z.object({
+  messageId: z.string().trim().min(1, "Choose a mail").max(256),
+  attachmentId: z.string().trim().min(1, "Choose an attachment").max(4096),
+  fileName: z.string().trim().max(200).optional(),
+  rowCount: z.coerce.number().int().min(0).max(100000).optional(),
+});
+
 const callbackQuerySchema = z.object({
   code: z.string().trim().min(1).optional(),
   state: z.string().trim().min(1).optional(),
@@ -37,5 +44,6 @@ module.exports = {
   daysSchema,
   messagesQuerySchema,
   importSchema,
+  markImportedSchema,
   callbackQuerySchema,
 };

@@ -74,6 +74,11 @@ describe("Mail import API", () => {
     expect((await request(server).get("/api/mail-import/gmail/messages")).statusCode).toBe(401);
     expect((await request(server).post("/api/mail-import/gmail/import").send({})).statusCode).toBe(401);
     expect((await request(server).post("/api/mail-import/gmail/disconnect")).statusCode).toBe(401);
+    expect(
+      (await request(server)
+        .post("/api/mail-import/gmail/mark-imported")
+        .send({ messageId: "m-1", attachmentId: "att-1" })).statusCode,
+    ).toBe(401);
   });
 
   test("reports an unlinked mailbox and an unconfigured server", async () => {
@@ -168,6 +173,35 @@ describe("Mail import API", () => {
   test("validates the import body before the mailbox is touched", async () => {
     const response = await auth(
       request(server).post("/api/mail-import/gmail/import"),
+    ).send({ messageId: "", attachmentId: "" });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.body.message).toBe("Validation failed");
+  });
+
+  test("records an imported mail and accepts a repeat", async () => {
+    const body = {
+      messageId: "msg-1",
+      attachmentId: "att-1",
+      fileName: "april.pdf",
+      rowCount: 4,
+    };
+
+    const first = await auth(
+      request(server).post("/api/mail-import/gmail/mark-imported"),
+    ).send(body);
+    const second = await auth(
+      request(server).post("/api/mail-import/gmail/mark-imported"),
+    ).send(body);
+
+    expect(first.statusCode).toBe(200);
+    expect(second.statusCode).toBe(200);
+    expect(first.body.data).toEqual({ imported: true });
+  });
+
+  test("rejects a mark without a message or attachment", async () => {
+    const response = await auth(
+      request(server).post("/api/mail-import/gmail/mark-imported"),
     ).send({ messageId: "", attachmentId: "" });
 
     expect(response.statusCode).toBe(400);
