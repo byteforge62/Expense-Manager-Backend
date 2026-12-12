@@ -6,6 +6,10 @@ const { escapeRegex } = require("../../utils/list-query");
 const BankStatementTransactionModel = require("./models/BankStatementTransactionModel");
 const { StatementError } = require("./bankStatement.errors");
 const bankAccounts = require("../bank-accounts/bankAccount.service");
+const {
+  markMailImported,
+} = require("../mail-import/services/mailImportMark.service");
+const logger = require("../../infrastructure/logger");
 const vault = require("./services/statementVault.service");
 const parser = require("./services/statementParser.service");
 const normalizer = require("./services/transactionNormalizer.service");
@@ -429,7 +433,7 @@ const writeStatementRow = async (
  */
 const confirmStatement = async (
   userId,
-  { transactions, bankName, fileName, bankAccountID },
+  { transactions, bankName, fileName, bankAccountID, sourceMail },
   context = {},
 ) => {
   let imported = 0;
@@ -461,6 +465,25 @@ const confirmStatement = async (
     }
   }
 
+  // The mark is written here, with the rows, so a closed tab or a lost
+  // response cannot leave a saved statement unmarked. A failed mark must not
+  // fail the import: the rows are already saved.
+  if (imported > 0 && sourceMail) {
+    try {
+      await markMailImported(userId, {
+        messageId: sourceMail.messageId,
+        attachmentId: sourceMail.attachmentId,
+        fileName: sourceMail.fileName || fileName || "",
+        rowCount: imported,
+      });
+    } catch (error) {
+      logger.warn("statement.mail_mark_failed", {
+        requestId: context.requestId,
+        error,
+      });
+    }
+  }
+
   return {
     imported,
     duplicates,
@@ -468,6 +491,7 @@ const confirmStatement = async (
     errors,
     bankName,
     fileName: fileName || null,
+    mailMarked: Boolean(imported > 0 && sourceMail),
     bankAccount: account
       ? {
           id: String(account._id),

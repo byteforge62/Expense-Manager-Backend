@@ -53,6 +53,15 @@ const confirmStatementSchema = z.object({
   // The saved account the statement belongs to. Optional, so an import
   // without a saved account still works.
   bankAccountID: objectIdSchema.optional(),
+  // The mail a Gmail import came from. The server writes the Imported mark
+  // with the rows, so the page cannot lose it.
+  sourceMail: z
+    .object({
+      messageId: z.string().trim().min(1).max(256),
+      attachmentId: z.string().trim().min(1).max(4096),
+      fileName: z.string().trim().max(200).optional(),
+    })
+    .optional(),
   // Kept well under the 100 kb JSON body limit so one review can always be
   // submitted; larger statements are confirmed in sequential batches.
   transactions: z

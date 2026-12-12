@@ -6,7 +6,6 @@ const controller = require("./mailImport.controller");
 const {
   messagesQuerySchema,
   importSchema,
-  markImportedSchema,
   callbackQuerySchema,
 } = require("./mailImport.validation");
 
@@ -36,11 +35,6 @@ routes.post(
   "/gmail/import",
   validate({ body: importSchema }),
   controller.importMail,
-);
-routes.post(
-  "/gmail/mark-imported",
-  validate({ body: markImportedSchema }),
-  controller.markImported,
 );
 
 module.exports = routes;

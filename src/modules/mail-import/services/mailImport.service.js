@@ -4,6 +4,7 @@ const vault = require("../../bank-statements/services/statementVault.service");
 const statementService = require("../../bank-statements/bankStatement.service");
 const MailConnectionModel = require("../models/MailConnectionModel");
 const MailImportModel = require("../models/MailImportModel");
+const { markMailImported } = require("./mailImportMark.service");
 const gmail = require("./gmailOAuth.service");
 const { MailImportError } = require("../mailImport.errors");
 const logger = require("../../../infrastructure/logger");
@@ -323,29 +324,6 @@ const addImportMarks = async (userId, mails) => {
       };
     }),
   }));
-};
-
-/**
- * Remembers that the user saved this attachment. It is idempotent: saving the
- * same rows again only moves the timestamp.
- */
-const markMailImported = async (
-  userId,
-  { messageId, attachmentId, fileName = "", rowCount = 0 } = {},
-) => {
-  await MailImportModel.updateOne(
-    { userID: userId, provider: PROVIDER, messageId, attachmentId },
-    {
-      $set: {
-        fileName: String(fileName || ""),
-        rowCount: Number(rowCount) || 0,
-        importedAt: new Date(),
-      },
-    },
-    { upsert: true },
-  );
-
-  return { imported: true };
 };
 
 /**
