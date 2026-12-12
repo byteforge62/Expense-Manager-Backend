@@ -153,6 +153,18 @@ describe("Mail import API", () => {
     expect(response.body.code).toBe("GMAIL_NOT_CONNECTED");
   });
 
+  test("accepts a long Gmail attachment id", async () => {
+    setGoogleEnv();
+
+    const response = await auth(
+      request(server).post("/api/mail-import/gmail/import"),
+    ).send({ messageId: "msg-1", attachmentId: "a".repeat(600) });
+
+    // Past validation, so the only thing left to report is the missing link.
+    expect(response.statusCode).toBe(409);
+    expect(response.body.code).toBe("GMAIL_NOT_CONNECTED");
+  });
+
   test("validates the import body before the mailbox is touched", async () => {
     const response = await auth(
       request(server).post("/api/mail-import/gmail/import"),

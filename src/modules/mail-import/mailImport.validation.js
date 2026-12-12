@@ -15,7 +15,9 @@ const messagesQuerySchema = z.object({
 
 const importSchema = z.object({
   messageId: z.string().trim().min(1, "Choose a mail").max(64),
-  attachmentId: z.string().trim().min(1, "Choose an attachment").max(256),
+  // Gmail attachment ids are base64url strings that run far past 256
+  // characters, so the cap is generous but still bounded.
+  attachmentId: z.string().trim().min(1, "Choose an attachment").max(4096),
   bankName: z.string().trim().min(2, "Select a bank").max(80).default("Bank of Baroda"),
   password: z.string().max(128).optional(),
   useSavedPassword: z.coerce.boolean().optional(),
