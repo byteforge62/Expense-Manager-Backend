@@ -41,6 +41,15 @@ const parseStatement = async (req, res, next) => {
   }
 };
 
+/** Saved statement rows, newest first, with a total per saved account. */
+const listImportedRows = asyncHandler(async (req, res) => {
+  const result = await service.listImportedRows(req.user.id, {
+    limit: req.query.limit,
+  });
+
+  return sendSuccess(res, 200, "Imported statement rows fetched successfully", result);
+});
+
 const confirmStatement = asyncHandler(async (req, res) => {
   const result = await service.confirmStatement(req.user.id, req.body, {
     requestId: req.id,
@@ -83,6 +92,7 @@ const deleteVault = asyncHandler(async (req, res) => {
 
 module.exports = {
   parseStatement,
+  listImportedRows,
   confirmStatement,
   getVault,
   saveVault,

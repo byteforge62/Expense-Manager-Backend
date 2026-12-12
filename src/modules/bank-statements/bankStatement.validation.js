@@ -31,6 +31,10 @@ const vaultBankParamSchema = z.object({
     .max(80, "Bank name is too long"),
 });
 
+const importsQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+});
+
 const confirmTransactionSchema = z.object({
   date: z.coerce.date(),
   type: z.enum(["DEBIT", "CREDIT"]),
@@ -75,6 +79,7 @@ module.exports = {
   vaultPasswordSchema,
   vaultQuerySchema,
   vaultBankParamSchema,
+  importsQuerySchema,
   confirmTransactionSchema,
   confirmStatementSchema,
 };

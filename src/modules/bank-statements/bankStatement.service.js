@@ -1,3 +1,5 @@
+const mongoose = require("mongoose");
+
 const CategoryModel = require("../../models/CategoryModel");
 const ExpenseService = require("../../services/expense.service");
 const IncomeService = require("../../services/income.service");
@@ -501,6 +503,103 @@ const confirmStatement = async (
   };
 };
 
+const MAX_LEDGER_ROWS = 100;
+
+/** A row names its account, or nothing when it was imported without one. */
+const accountOf = (accountId, accountsById) => {
+  if (!accountId) return null;
+
+  const account = accountsById.get(String(accountId));
+
+  return account
+    ? {
+        id: account.id,
+        bankName: account.bankName,
+        maskedNumber: account.maskedNumber,
+      }
+    : { id: String(accountId), bankName: "Removed account", maskedNumber: "" };
+};
+
+/**
+ * The statement rows the user saved, newest first, with a simple total per
+ * saved account. The totals cover every saved row, not just the listed ones.
+ * Rows imported without an account are grouped as "No account".
+ */
+const listImportedRows = async (userId, { limit } = {}) => {
+  const size = Math.min(
+    Math.max(Number(limit) || MAX_LEDGER_ROWS, 1),
+    MAX_LEDGER_ROWS,
+  );
+
+  const [rows, groups, totalRows, accounts] = await Promise.all([
+    BankStatementTransactionModel.find({ userID: userId })
+      .sort({ isoDate: -1, createdAt: -1 })
+      .limit(size)
+      .lean(),
+    BankStatementTransactionModel.aggregate([
+      { $match: { userID: new mongoose.Types.ObjectId(String(userId)) } },
+      {
+        $group: {
+          _id: { account: "$bankAccountID", type: "$type" },
+          total: { $sum: "$amount" },
+          count: { $sum: 1 },
+        },
+      },
+    ]),
+    BankStatementTransactionModel.countDocuments({ userID: userId }),
+    bankAccounts.listAccounts(userId),
+  ]);
+
+  const accountsById = new Map(accounts.map((account) => [account.id, account]));
+  const buckets = new Map();
+
+  for (const group of groups) {
+    const id = group._id?.account ? String(group._id.account) : "";
+    const bucket = buckets.get(id) || { id, debit: 0, credit: 0, count: 0 };
+
+    if (group._id?.type === "DEBIT") bucket.debit += group.total || 0;
+    else bucket.credit += group.total || 0;
+
+    bucket.count += group.count || 0;
+    buckets.set(id, bucket);
+  }
+
+  const accountTotals = [...buckets.values()]
+    .map((bucket) => {
+      const account = accountOf(bucket.id, accountsById);
+
+      return {
+        account,
+        count: bucket.count,
+        debit: Number(bucket.debit.toFixed(2)),
+        credit: Number(bucket.credit.toFixed(2)),
+      };
+    })
+    .sort((a, b) =>
+      `${a.account?.bankName || ""}${a.account?.maskedNumber || ""}`.localeCompare(
+        `${b.account?.bankName || ""}${b.account?.maskedNumber || ""}`,
+      ),
+    );
+
+  return {
+    totalRows,
+    shown: rows.length,
+    limit: size,
+    accounts: accountTotals,
+    rows: rows.map((row) => ({
+      id: String(row._id),
+      date: row.isoDate,
+      type: row.type,
+      amount: row.amount,
+      description: row.description || "",
+      merchantOrPayee: row.merchantOrPayee || "",
+      categoryName: row.categoryName || "",
+      bankName: row.bankName || "",
+      account: accountOf(row.bankAccountID, accountsById),
+    })),
+  };
+};
+
 const getVault = (userId) => vault.listVaults(userId);
 
 const saveVault = (userId, bankName, password, passwordHint) =>
@@ -511,6 +610,7 @@ const deleteVault = (userId, bankName) => vault.deleteVaultPassword(userId, bank
 module.exports = {
   previewStatement,
   confirmStatement,
+  listImportedRows,
   getVault,
   saveVault,
   deleteVault,

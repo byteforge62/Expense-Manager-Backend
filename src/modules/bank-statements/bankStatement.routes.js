@@ -13,6 +13,7 @@ const {
   vaultPasswordSchema,
   vaultQuerySchema,
   vaultBankParamSchema,
+  importsQuerySchema,
   confirmStatementSchema,
 } = require("./bankStatement.validation");
 
@@ -67,6 +68,12 @@ routes.delete(
   "/vault",
   validate({ query: vaultQuerySchema }),
   controller.deleteVault,
+);
+
+routes.get(
+  "/imports",
+  validate({ query: importsQuerySchema }),
+  controller.listImportedRows,
 );
 
 routes.post(
