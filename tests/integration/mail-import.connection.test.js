@@ -114,7 +114,6 @@ describe("Mail import connection", () => {
       messageId: "m-1",
       attachmentId: "att-m-1",
       fileName: "m-1.pdf",
-      rowCount: 12,
     });
 
     const list = await mailService.listStatementMails(userID, { days: 7 });

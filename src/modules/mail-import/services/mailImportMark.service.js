@@ -15,14 +15,13 @@ const PROVIDER = "gmail";
  */
 const markMailImported = async (
   userId,
-  { messageId, attachmentId, fileName = "", rowCount = 0 } = {},
+  { messageId, attachmentId, fileName = "" } = {},
 ) => {
   await MailImportModel.updateOne(
     { userID: userId, provider: PROVIDER, messageId, attachmentId },
     {
       $set: {
         fileName: String(fileName || ""),
-        rowCount: Number(rowCount) || 0,
         importedAt: new Date(),
       },
     },

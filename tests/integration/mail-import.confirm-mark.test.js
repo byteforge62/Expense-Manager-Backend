@@ -73,7 +73,8 @@ describe("Imported mark on confirm", () => {
       attachmentId: "att-1",
     }).lean();
 
-    expect(mark).toMatchObject({ fileName: "april.pdf", rowCount: 1 });
+    expect(mark).toMatchObject({ fileName: "april.pdf" });
+    expect(mark).not.toHaveProperty("rowCount");
     expect(mark.importedAt).toBeTruthy();
   });
 

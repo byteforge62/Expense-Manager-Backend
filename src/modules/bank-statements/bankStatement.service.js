@@ -474,7 +474,6 @@ const confirmStatement = async (
         messageId: sourceMail.messageId,
         attachmentId: sourceMail.attachmentId,
         fileName: sourceMail.fileName || fileName || "",
-        rowCount: imported,
       });
     } catch (error) {
       logger.warn("statement.mail_mark_failed", {

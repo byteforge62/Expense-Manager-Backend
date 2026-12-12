@@ -34,11 +34,6 @@ const MailImportSchema = new Schema(
       maxlength: 200,
       default: "",
     },
-    rowCount: {
-      type: Number,
-      default: 0,
-      min: 0,
-    },
     importedAt: {
       type: Date,
       default: Date.now,
