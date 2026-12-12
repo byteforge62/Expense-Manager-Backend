@@ -3,6 +3,7 @@ const rateLimit = require("express-rate-limit");
 
 const { requireAuth } = require("../../middleware/auth.middleware");
 const validate = require("../../middleware/validate.middleware");
+const { idParamSchema } = require("../../validations/common.validation");
 const idempotency = require("../../middleware/idempotency.middleware");
 const {
   statementUpload,
@@ -81,6 +82,12 @@ routes.patch(
   "/imports/account",
   validate({ query: importsQuerySchema, body: assignAccountSchema }),
   controller.assignStatementAccount,
+);
+
+routes.patch(
+  "/imports/:id/account",
+  validate({ params: idParamSchema, body: assignAccountSchema }),
+  controller.assignRowAccount,
 );
 
 routes.post(

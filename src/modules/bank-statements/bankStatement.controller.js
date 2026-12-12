@@ -59,6 +59,17 @@ const assignStatementAccount = asyncHandler(async (req, res) => {
   return sendSuccess(res, 200, "Account set on the imported rows", result);
 });
 
+/** Names one saved account on one saved row. */
+const assignRowAccount = asyncHandler(async (req, res) => {
+  const result = await service.assignAccountToRow(
+    req.user.id,
+    req.params.id,
+    req.body.accountID,
+  );
+
+  return sendSuccess(res, 200, "Account set on the imported row", result);
+});
+
 const confirmStatement = asyncHandler(async (req, res) => {
   const result = await service.confirmStatement(req.user.id, req.body, {
     requestId: req.id,
@@ -103,6 +114,7 @@ module.exports = {
   parseStatement,
   listImportedRows,
   assignStatementAccount,
+  assignRowAccount,
   confirmStatement,
   getVault,
   saveVault,

@@ -7,6 +7,7 @@ const { escapeRegex } = require("../../utils/list-query");
 
 const BankStatementTransactionModel = require("./models/BankStatementTransactionModel");
 const { StatementError } = require("./bankStatement.errors");
+const { NotFoundError } = require("../../errors/AppError");
 const bankAccounts = require("../bank-accounts/bankAccount.service");
 const {
   markMailImported,
@@ -663,6 +664,34 @@ const assignAccountToUnassignedRows = async (userId, accountID, filters = {}) =>
   };
 };
 
+/**
+ * Names one saved account on one row. Older statements can come from
+ * different accounts, so each row gets its own answer. A wrong account on a
+ * row can also be corrected here.
+ */
+const assignAccountToRow = async (userId, rowId, accountID) => {
+  const account = await bankAccounts.findOwnedAccount(userId, accountID);
+
+  const row = await BankStatementTransactionModel.findOneAndUpdate(
+    { _id: rowId, userID: userId },
+    { $set: { bankAccountID: account._id } },
+    { new: true },
+  ).lean();
+
+  if (!row) {
+    throw new NotFoundError("Statement row not found");
+  }
+
+  return {
+    updated: 1,
+    account: {
+      id: String(account._id),
+      bankName: account.bankName,
+      maskedNumber: bankAccounts.maskNumber(account.last4),
+    },
+  };
+};
+
 const getVault = (userId) => vault.listVaults(userId);
 
 const saveVault = (userId, bankName, password, passwordHint) =>
@@ -675,6 +704,7 @@ module.exports = {
   confirmStatement,
   listImportedRows,
   assignAccountToUnassignedRows,
+  assignAccountToRow,
   getVault,
   saveVault,
   deleteVault,

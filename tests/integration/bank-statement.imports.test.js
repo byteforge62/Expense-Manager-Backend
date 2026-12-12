@@ -254,4 +254,47 @@ describe("Imported statement rows", () => {
     expect(again.statusCode).toBe(200);
     expect(again.body.data.updated).toBe(0);
   });
+
+  test("sets the account on one row", async () => {
+    const created = await auth(
+      request(server).post("/api/bank-accounts"),
+    ).send({ bankName: "ICICI Bank", last4: "4321" });
+
+    const secondAccount = created.body.data.id;
+    const list = await auth(
+      request(server).get("/api/bank-statements/imports?limit=1"),
+    );
+    const rowId = list.body.data.rows[0].id;
+
+    const response = await auth(
+      request(server).patch(`/api/bank-statements/imports/${rowId}/account`),
+    ).send({ accountID: secondAccount });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.body.data).toMatchObject({
+      updated: 1,
+      account: { id: secondAccount, maskedNumber: "•••• 4321" },
+    });
+
+    const after = await auth(
+      request(server).get("/api/bank-statements/imports"),
+    );
+    const row = after.body.data.rows.find((entry) => entry.id === rowId);
+
+    expect(row.account).toMatchObject({
+      id: secondAccount,
+      maskedNumber: "•••• 4321",
+    });
+    expect(after.body.data.accounts.length).toBeGreaterThan(1);
+  });
+
+  test("refuses a row that does not exist", async () => {
+    const response = await auth(
+      request(server).patch(
+        "/api/bank-statements/imports/64b7f0c2a0a0a0a0a0a0a0a0/account",
+      ),
+    ).send({ accountID: accountId });
+
+    expect(response.statusCode).toBe(404);
+  });
 });
