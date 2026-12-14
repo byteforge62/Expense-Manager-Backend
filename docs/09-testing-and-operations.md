@@ -59,14 +59,17 @@ without a server. `JOBS_ENABLED` is false under test, so no timers start.
 - Runs `npm run test:coverage` and keeps `test-output.log`.
 - Runs ESLint.
 
-`.github/workflows/keep-warm.yml` pings the deployed service so a free instance does not
-sleep.
+`.github/workflows/keep-warm.yml` keeps a free Render instance awake. GitHub starts
+scheduled workflows late (often only two or three times a day), so each run stays alive
+for 5h45m and pings `/health` every 5 minutes. The loop is
+`scripts/keep-warm.sh`, and every ping goes into the run summary. Run it by hand with
+`BACKEND_URL=https://your-backend bash scripts/keep-warm.sh`.
 
 ## 5. Health and readiness
 
 | Endpoint | Use |
 | --- | --- |
-| `GET /health` | Liveness only: `{ "status": "ok" }`. Never touches Mongo. |
+| `GET /health` | Liveness only: `{ "status": "ok" }`. Never touches Mongo. `/api/health` returns the same body behind the frontend proxy. |
 | `GET /ready` | Readiness: `{ status, checks: { database, cache, email }, requestId }`; `503` while Mongo is down |
 | `GET /api/ops/runtime` | Instance id, database state, scheduler jobs, outbox stats, realtime stats, cache stats |
 | `GET /api/ops/jobs` | Recent job runs and errors |

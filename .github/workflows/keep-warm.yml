@@ -1,16 +1,24 @@
 # Keeps the Render backend from spinning down.
 #
-# Render's free instances sleep after 15 minutes without traffic, and waking
-# takes 30-60 seconds — longer than the 25 seconds Vercel's Edge proxy allows
-# before it must start responding. A request every 10 minutes keeps the service
-# awake, with enough headroom for the scheduler's normal delay.
+# Render stops an idle free instance after 15 minutes and needs 30-60 seconds
+# to start it again — longer than the 25 seconds the Vercel edge proxy allows,
+# so the first sign-in after a long idle time fails with a 504.
 #
-# GitHub runs scheduled workflows on a best-effort basis (a run can start a few
-# minutes late) and disables the schedule after 60 days without repository
-# activity; re-enable it from the Actions tab if that happens.
+# GitHub starts scheduled workflows late: a `*/10` cron in a public repository
+# often runs only two or three times a day, with gaps of several hours. A job
+# that pings once and exits therefore leaves the service asleep in between.
+# Each run here stays alive for 5h45m and pings every 5 minutes, so the gap
+# between two runs is covered. A newer run cancels the loop and starts a fresh
+# one, so runs never pile up.
+#
+# Every run writes its pings to the run summary, which stays readable after the
+# log expires. The ping loop lives in scripts/keep-warm.sh, so it can be run by
+# hand: BACKEND_URL=... bash scripts/keep-warm.sh
 #
 # The URL can be overridden with a repository variable named BACKEND_URL
-# (Settings -> Secrets and variables -> Actions -> Variables).
+# (Settings -> Secrets and variables -> Actions -> Variables). GitHub disables
+# a schedule after 60 days without repository activity; re-enable it from the
+# Actions tab if that happens.
 
 name: Keep backend warm
 
@@ -19,53 +27,27 @@ on:
     - cron: "*/10 * * * *"
   workflow_dispatch:
 
-permissions: {}
+permissions:
+  contents: read
 
 concurrency:
   group: keep-backend-warm
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   ping:
     name: Ping /health
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # The loop stops itself at 5h45m; this is the safety net below GitHub's 6h.
+    timeout-minutes: 350
 
     steps:
-      - name: Wake the backend and check health
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Ping /health every 5 minutes
         env:
           BACKEND_URL: ${{ vars.BACKEND_URL || 'https://expense-manager-backend-cxbo.onrender.com' }}
-        run: |
-          set -euo pipefail
-
-          url="${BACKEND_URL%/}/health"
-          echo "Pinging $url"
-
-          # A cold start can take up to a minute, so each attempt allows 120s.
-          # Three attempts cover a slow boot without exceeding the job timeout.
-          for attempt in 1 2 3; do
-            code="$(curl \
-              --silent \
-              --show-error \
-              --location \
-              --max-time 120 \
-              --output /tmp/health.json \
-              --write-out "%{http_code}" \
-              "$url" || true)"
-
-            echo "Attempt ${attempt}: HTTP ${code}"
-            cat /tmp/health.json 2>/dev/null || true
-            echo
-
-            if [ "$code" = "200" ] && grep -q '"status":"ok"' /tmp/health.json; then
-              echo "Backend is awake."
-              exit 0
-            fi
-
-            if [ "$attempt" -lt 3 ]; then
-              sleep 20
-            fi
-          done
-
-          echo "::error::Backend /health did not return 200 with status ok."
-          exit 1
+          KEEP_WARM_MINUTES: "345"
+          PING_INTERVAL_SECONDS: "300"
+        run: bash scripts/keep-warm.sh
