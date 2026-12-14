@@ -8,6 +8,13 @@ describe("GET /health", () => {
     expect(res.statusCode).toBe(200);
     expect(res.body).toEqual({ status: "ok" });
   });
+
+  it("answers the same check behind the /api proxy", async () => {
+    const res = await request(app).get("/api/health");
+
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toEqual({ status: "ok" });
+  });
 });
 
 describe("JSON request body size limit", () => {

@@ -165,9 +165,10 @@ app.use("/api", apiLimiter);
 
 /**
  * Liveness: process is up. Kept intentionally trivial and unchanged for
- * existing probes.
+ * existing probes. `/api/health` is the same check behind the frontend's /api
+ * proxy, so the browser can wake the service without a CORS request.
  */
-app.get("/health", (req, res) => {
+app.get(["/health", "/api/health"], (req, res) => {
   res.status(200).json({ status: "ok" });
 });
 
