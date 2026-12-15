@@ -77,6 +77,7 @@ hand with `BACKEND_URL=https://your-backend bash scripts/keep-warm.sh`.
 | `GET /ready` | Readiness: `{ status, checks: { database, cache, email }, requestId }`; `503` while Mongo is down |
 | `GET /api/ops/runtime` | Instance id, database state, scheduler jobs, outbox stats, realtime stats, cache stats |
 | `GET /api/ops/jobs` | Recent job runs and errors |
+| `GET /api/ops/pings` | Recent `GET /health` pings (in memory, newest first, `limit` ≤ 200); shown in the admin "Health pings" page |
 | `GET /api/ops/events` | Failed outbox events with attempts |
 
 Use `/health` for liveness probes and `/ready` for load-balancer readiness. `/api/ops/*`

@@ -243,6 +243,7 @@ Market endpoints share one budget per user (`INVESTMENT_MARKET_RATE_LIMIT`, defa
 | --- | --- | --- | --- |
 | GET | `/api/ops/runtime` | — | Instance id, database state, scheduler, outbox, realtime, cache stats |
 | GET | `/api/ops/jobs` | — | Recent job runs |
+| GET | `/api/ops/pings` | — | Recent `GET /health` pings (`limit` ≤ 200, in memory) |
 | GET | `/api/ops/events` | — | Failed outbox events |
 
 These are intentionally unauthenticated for probes; they expose operational metadata, not

@@ -10,6 +10,7 @@ const swaggerUi = require("swagger-ui-express");
 const swaggerSpec = require("./src/docs/swagger");
 const mongoose = require("mongoose");
 const cache = require("./src/infrastructure/cache");
+const healthPings = require("./src/infrastructure/health-pings");
 const mailer = require("./src/infrastructure/email/mailer");
 const createCsrfProtection = require("./src/middleware/csrf.middleware");
 const requestContext = require("./src/middleware/request-context.middleware");
@@ -170,6 +171,20 @@ app.use("/api", apiLimiter);
  */
 app.get(["/health", "/api/health"], (req, res) => {
   res.status(200).json({ status: "ok" });
+
+  // Only /health is recorded: /api/health is the browser wake-up call made on
+  // every page load, and would drown the keep-warm pings in the admin view.
+  if (req.path === "/health") {
+    const durationMs = req.startTime
+      ? Number(process.hrtime.bigint() - req.startTime) / 1_000_000
+      : 0;
+
+    healthPings.record({
+      status: 200,
+      durationMs,
+      userAgent: req.get("user-agent"),
+    });
+  }
 });
 
 /**
