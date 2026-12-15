@@ -4,12 +4,21 @@ const {
   MAX_WINDOW_DAYS,
 } = require("./utils/date.utils");
 
+// Accepts a calendar date, an ISO date-time, or any value Date can parse.
+// Unknown query keys are stripped instead of rejected so a proxy can add one.
+const optionalDate = z
+  .string()
+  .trim()
+  .refine((value) => !Number.isNaN(Date.parse(value)), {
+    message: "Must be a valid date or date-time",
+  })
+  .optional();
+
 const overviewQuerySchema = z
   .object({
-    startDate: z.string().datetime({ offset: true }).optional(),
-    endDate: z.string().datetime({ offset: true }).optional(),
+    startDate: optionalDate,
+    endDate: optionalDate,
   })
-  .strict()
   .superRefine((data, context) => {
     const now = new Date();
     const end = data.endDate ? new Date(data.endDate) : now;
