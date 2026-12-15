@@ -60,10 +60,14 @@ without a server. `JOBS_ENABLED` is false under test, so no timers start.
 - Runs ESLint.
 
 `.github/workflows/keep-warm.yml` keeps a free Render instance awake. GitHub starts
-scheduled workflows late (often only two or three times a day), so each run stays alive
-for 5h45m and pings `/health` every 5 minutes. The loop is
-`scripts/keep-warm.sh`, and every ping goes into the run summary. Run it by hand with
-`BACKEND_URL=https://your-backend bash scripts/keep-warm.sh`.
+scheduled workflows late (often only two or three times a day, with gaps of up to ~17
+hours), so a schedule alone cannot keep the service up. Each run stays alive for 5h50m
+and pings `/health` every 5 minutes; before it exits it queues the next run through
+`workflow_dispatch` (using the workflow's `GITHUB_TOKEN` with `actions: write`), so the
+pings continue without a long gap. The schedule stays as a backup, a newer run cancels
+the old loop, and a failed ping does not end the loop. The loop is
+`scripts/keep-warm.sh`; every ping goes to the job log and the run summary. Run it by
+hand with `BACKEND_URL=https://your-backend bash scripts/keep-warm.sh`.
 
 ## 5. Health and readiness
 
