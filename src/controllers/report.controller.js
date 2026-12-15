@@ -14,7 +14,8 @@ const generateReport = asyncHandler(async (req, res) => {
     "attachment; filename=financial-report.pdf"
   );
 
-  const doc = new PDFDocument();
+  // bufferedPageRange lets the engine stamp page numbers on every page.
+  const doc = new PDFDocument({ size: "A4", margin: 42, bufferPages: true });
 
   doc.pipe(res);
 
@@ -23,32 +24,12 @@ const generateReport = asyncHandler(async (req, res) => {
   doc.end();
 });
 
-// Same dataset the PDF uses, returned as JSON so the page can show a preview
-// before the user downloads the file.
+// Same analysed report the PDF uses, returned as JSON so the page can show
+// charts, risk factors and tables before the user downloads the file.
 const getReportPreview = asyncHandler(async (req, res) => {
-  const data = await ReportService.collectReportData(req.user.id);
-  const expenses = Array.isArray(data.expenses) ? data.expenses : [];
-  const totalIncome = Number.isFinite(data.totalIncome) ? data.totalIncome : 0;
-  const totalExpense = Number.isFinite(data.totalExpense) ? data.totalExpense : 0;
+  const report = await ReportService.collectReportData(req.user.id);
 
-  return sendSuccess(res, 200, "Report preview ready", {
-    generatedAt: new Date().toISOString(),
-    totalIncome,
-    totalExpense,
-    balance: totalIncome - totalExpense,
-    expenseCount: Number.isFinite(data.expenseCount) ? data.expenseCount : expenses.length,
-    showing: expenses.length,
-    detailLimit: ReportService.DETAIL_LIMIT,
-    expenses: expenses.map((expense, index) => ({
-      id: expense?._id ? String(expense._id) : `${index}`,
-      description:
-        typeof expense?.description === "string" && expense.description.trim()
-          ? expense.description
-          : "Expense",
-      amount: Number.isFinite(expense?.amount) ? expense.amount : 0,
-      date: expense?.date || null,
-    })),
-  });
+  return sendSuccess(res, 200, "Report preview ready", report);
 });
 
 module.exports = {
