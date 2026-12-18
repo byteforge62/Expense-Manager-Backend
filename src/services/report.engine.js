@@ -6,6 +6,8 @@ const BillModel = require("../models/BillModel");
 const RecurringModel = require("../models/RecurringModel");
 const { NotFoundError } = require("../errors/AppError");
 const { generateFinancialIntelligence } = require("../modules/financial-intelligence/services/financial-intelligence.service");
+const investmentService = require("../modules/investments/investment.service");
+const marketDataService = require("../modules/investments/market-data.service");
 
 // One report engine: turns raw ledger data into an analysed report and
 // renders the same report as a PDF with vector charts.
@@ -93,6 +95,732 @@ const riskToneForScore = (score) => {
   if (score >= 75) return "low";
   if (score >= 50) return "medium";
   return "high";
+};
+
+const clampPct = (value) => Math.max(0, Math.min(100, num(value)));
+
+const round1 = (value) => Math.round(num(value) * 10) / 10;
+
+const SEVERITY_ORDER = { high: 3, medium: 2, low: 1, info: 0 };
+
+const toneForLevel = (level) => {
+  if (level === "high") return "high";
+  if (level === "medium") return "medium";
+  if (level === "low") return "low";
+  return "info";
+};
+
+// Detailed risk register: each item carries the evidence and a practical action.
+const buildRiskRegister = ({
+  now,
+  savingsRate,
+  expenseRatio,
+  balance,
+  totalIncome,
+  totalExpense,
+  activeMonths,
+  monthly,
+  categoryRows,
+  incomeSources,
+  budgets,
+  overBudgets,
+  anomalies,
+  pendingBills,
+  recurringRatio,
+  recurringMonthlyExpense,
+  avgMonthlyIncome,
+  comparison,
+  dataConfidence,
+  intelligence,
+}) => {
+  const risks = [];
+  const add = (risk) => {
+    if (!risk || !risk.title) return;
+    risks.push({
+      id: risk.id || `risk-${risks.length + 1}`,
+      category: risk.category || "general",
+      level: ["high", "medium", "low", "info"].includes(risk.level) ? risk.level : "info",
+      title: risk.title,
+      evidence: risk.evidence || "",
+      impact: risk.impact || null,
+      action: risk.action || "",
+    });
+  };
+
+  if (savingsRate === null) {
+    add({
+      id: "savings-rate",
+      category: "cash-flow",
+      level: "info",
+      title: "Savings rate cannot be measured",
+      evidence: "No income is recorded, so the gap between income and spending is unknown.",
+      action: "Add income records so savings and risk checks become meaningful.",
+    });
+  } else if (savingsRate < 0) {
+    add({
+      id: "savings-rate",
+      category: "cash-flow",
+      level: "high",
+      title: "Spending is higher than income",
+      evidence: `Expenses use ${pct(expenseRatio)} of recorded income, leaving a shortfall of ${inr(Math.abs(balance))}.`,
+      impact: `Average monthly shortfall: ${inr(Math.abs(balance) / Math.max(activeMonths, 1))}`,
+      action: "Cut non-essential spending and review active recurring plans before adding new costs.",
+    });
+  } else if (savingsRate < 20) {
+    const gap = Math.max(0, 0.2 * totalIncome - balance);
+    add({
+      id: "savings-rate",
+      category: "savings",
+      level: savingsRate < 10 ? "medium" : "low",
+      title: "Savings rate is below the 20% planning target",
+      evidence: `You keep ${pct(savingsRate)} of income after expenses; the planning target is 20%.`,
+      impact: gap > 0 ? `Additional savings needed over the recorded period: ${inr(gap)}` : null,
+      action: "Set aside savings as soon as income arrives, before variable spending.",
+    });
+  } else {
+    add({
+      id: "savings-rate",
+      category: "savings",
+      level: "low",
+      title: "Savings rate meets the planning target",
+      evidence: `You keep ${pct(savingsRate)} of income after expenses, at or above the 20% target.`,
+      action: "Keep the same savings habit as income and expenses change.",
+    });
+  }
+
+  const expenseGrowth = num(comparison.totalExpensesChange, NaN);
+  if (Number.isFinite(expenseGrowth) && expenseGrowth > 20) {
+    add({
+      id: "expense-growth",
+      category: "spending",
+      level: expenseGrowth > 50 ? "high" : "medium",
+      title: `Expenses grew ${pct(expenseGrowth, 1)} against the previous period`,
+      evidence: `Current expenses are ${inr(totalExpense)} against ${inr(comparison.baselineExpenses)} in the comparable prior period.`,
+      action: "Find which categories drove the increase and set a limit for the next period.",
+    });
+  }
+
+  if (overBudgets.length > 0) {
+    const totalOver = overBudgets.reduce(
+      (sum, budget) => sum + Math.max(0, num(budget.spending) - num(budget.budget)),
+      0,
+    );
+    const worst = overBudgets[0];
+    add({
+      id: "budget-overrun",
+      category: "budget",
+      level: num(worst.utilizationPct) >= 120 ? "high" : "medium",
+      title: `${overBudgets.length} budget${overBudgets.length === 1 ? "" : "s"} over limit`,
+      evidence: overBudgets
+        .slice(0, 4)
+        .map((b) => `${b.category} at ${pct(b.utilizationPct)} (${inr(b.spending)} of ${inr(b.budget)})`)
+        .join("; ") + ".",
+      impact: `Overspend above limits: ${inr(totalOver)}`,
+      action: `Reduce spending in ${overBudgets.map((b) => b.category).slice(0, 3).join(", ")} by about ${inr(totalOver)} to return to the limit.`,
+    });
+  } else if (budgets.some((b) => b.status === "watch")) {
+    const watch = budgets.filter((b) => b.status === "watch");
+    add({
+      id: "budget-watch",
+      category: "budget",
+      level: "low",
+      title: `${watch.length} budget${watch.length === 1 ? "" : "s"} near the limit`,
+      evidence: watch.slice(0, 4).map((b) => `${b.category} at ${pct(b.utilizationPct)}`).join("; ") + ".",
+      action: "Slow spending in these categories so they stay within the limit.",
+    });
+  }
+
+  if (pendingBills.length > 0) {
+    const nowMs = now instanceof Date ? now.getTime() : Date.now();
+    const totalDue = pendingBills.reduce((sum, bill) => sum + bill.amount, 0);
+    const overdue = pendingBills.filter(
+      (bill) => bill.dueDate && new Date(bill.dueDate).getTime() < nowMs,
+    );
+    const dueRatio = avgMonthlyIncome > 0 ? totalDue / avgMonthlyIncome : null;
+    const nextBill = pendingBills.find((bill) => bill.dueDate) || pendingBills[0];
+    add({
+      id: "pending-bills",
+      category: "obligations",
+      level:
+        overdue.length > 0 || (dueRatio !== null && dueRatio >= 0.4)
+          ? "high"
+          : dueRatio !== null && dueRatio >= 0.2
+            ? "medium"
+            : "low",
+      title: `${pendingBills.length} unpaid bill${pendingBills.length === 1 ? "" : "s"} total ${inr(totalDue)}`,
+      evidence: [
+        overdue.length > 0 ? `${overdue.length} past the due date` : "None are past due",
+        nextBill?.dueDate
+          ? `next due ${new Date(nextBill.dueDate).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}`
+          : null,
+        dueRatio !== null ? `${pct(dueRatio * 100)} of average monthly income` : null,
+      ]
+        .filter(Boolean)
+        .join("; ") + ".",
+      impact: `Amount due: ${inr(totalDue)}`,
+      action: "Pay the nearest due date first and reserve funds for the rest before spending on optional items.",
+    });
+  }
+
+  const ratio = Number.isFinite(recurringRatio)
+    ? recurringRatio
+    : avgMonthlyIncome > 0
+      ? recurringMonthlyExpense / avgMonthlyIncome
+      : NaN;
+  if (Number.isFinite(ratio) && ratio > 0.4) {
+    const excess = Math.max(0, recurringMonthlyExpense - 0.4 * avgMonthlyIncome);
+    add({
+      id: "recurring-commitments",
+      category: "obligations",
+      level: ratio > 0.6 ? "high" : "medium",
+      title: `Recurring commitments are ${pct(ratio * 100)} of monthly income`,
+      evidence: `Active recurring plans cost about ${inr(recurringMonthlyExpense)} each month; the planning ceiling is 40% of income.`,
+      impact: excess > 0 ? `Cost above the 40% ceiling: ${inr(excess)} per month` : null,
+      action: "Review subscriptions and regular plans, and cancel those you no longer use.",
+    });
+  }
+
+  if (incomeSources.length > 0 && incomeSources[0].share >= 60) {
+    const top = incomeSources[0];
+    add({
+      id: "income-concentration",
+      category: "income",
+      level: top.share >= 80 ? "high" : "medium",
+      title: `${pct(top.share)} of income comes from ${top.name}`,
+      evidence: `Top source: ${top.name} with ${inr(top.amount)} across ${num(top.count)} record(s).`,
+      action: "Build a second income source or hold a larger emergency fund while income depends on one source.",
+    });
+  }
+
+  if (categoryRows.length > 0 && categoryRows[0].share >= 40) {
+    const top = categoryRows[0];
+    add({
+      id: "spending-concentration",
+      category: "spending",
+      level: top.share >= 60 ? "high" : "medium",
+      title: `${top.name} is ${pct(top.share)} of spending`,
+      evidence: `${inr(top.amount)} spent in ${top.name} across ${num(top.count)} record(s).`,
+      action: `Set a monthly cap for ${top.name} and review its largest repeat expenses.`,
+    });
+  }
+
+  const activeMonthly = monthly.filter((month) => month.income > 0 || month.expense > 0);
+  const negativeMonths = activeMonthly.filter((month) => month.net < 0);
+  if (activeMonthly.length >= 2 && negativeMonths.length > 0) {
+    add({
+      id: "negative-months",
+      category: "cash-flow",
+      level: negativeMonths.length >= activeMonthly.length / 2 ? "medium" : "low",
+      title: `Negative net cash flow in ${negativeMonths.length} of ${activeMonthly.length} active months`,
+      evidence: `Months with spending above income: ${negativeMonths.slice(-4).map((m) => m.label).join(", ")}.`,
+      action: "Compare those months with positive months to see which costs were avoidable.",
+    });
+  }
+
+  if (anomalies.length > 0) {
+    const highCount = anomalies.filter((a) => String(a.severity).toLowerCase() === "high").length;
+    add({
+      id: "unusual-transactions",
+      category: "unusual-activity",
+      level: highCount > 0 ? "high" : "medium",
+      title: `${anomalies.length} unusual transaction${anomalies.length === 1 ? "" : "s"} detected`,
+      evidence: `${highCount} marked high severity against your usual spending baseline.`,
+      action: "Check each flagged transaction against receipts and correct its category if needed.",
+    });
+  }
+
+  const incomeStability = intelligence?.metrics?.income?.incomeStability;
+  if (Number.isFinite(incomeStability) && incomeStability < 0.3) {
+    add({
+      id: "income-stability",
+      category: "income",
+      level: "medium",
+      title: "Income varies widely between receipt days",
+      evidence: `Income stability score is ${pct(incomeStability * 100)}; a higher score means more even income timing.`,
+      action: "Plan fixed costs against the lower end of usual income and keep a buffer for uneven months.",
+    });
+  }
+
+  const unclassified = num(intelligence?.metrics?.obligations?.unclassifiedRecurringSchedules);
+  if (unclassified > 0) {
+    add({
+      id: "unclassified-recurring",
+      category: "data-quality",
+      level: "info",
+      title: `${unclassified} recurring plan${unclassified === 1 ? "" : "s"} not classified`,
+      evidence: "Recurring plans without an income or expense type are excluded from commitment risk.",
+      action: "Set each recurring plan as income or expense so the report includes it.",
+    });
+  }
+
+  if (dataConfidence?.level === "low") {
+    const limitations = Array.isArray(dataConfidence.limitations) ? dataConfidence.limitations : [];
+    add({
+      id: "limited-history",
+      category: "data-quality",
+      level: "info",
+      title: "Limited history lowers confidence",
+      evidence:
+        limitations.slice(0, 2).join(" ") || "More recorded months improve the accuracy of trends and risk checks.",
+      action: "Keep recording income and expenses for a few more months to strengthen the analysis.",
+    });
+  }
+
+  risks.sort(
+    (first, second) =>
+      SEVERITY_ORDER[second.level] - SEVERITY_ORDER[first.level],
+  );
+
+  return risks.slice(0, 12);
+};
+
+// Market risk from recorded holdings and delayed public market data.
+const buildMarketRisk = (raw = {}) => {
+  const portfolio = raw.portfolio || null;
+  const overview = raw.marketOverview || null;
+  const holdings = Array.isArray(portfolio?.holdings) ? portfolio.holdings : [];
+  const indices = (Array.isArray(overview?.indices) ? overview.indices : []).map((index) => {
+    const price = Number(index?.price);
+    const changePercent = Number(index?.changePercent);
+    return {
+      label: index?.label || index?.symbol || "Index",
+      available: Boolean(index?.available),
+      price: index?.price !== null && index?.price !== undefined && Number.isFinite(price) ? price : null,
+      changePercent:
+        index?.changePercent !== null &&
+        index?.changePercent !== undefined &&
+        Number.isFinite(changePercent)
+          ? changePercent
+          : null,
+    };
+  });
+
+  const emptyPortfolio = {
+    holdingCount: 0,
+    pricedHoldings: 0,
+    unpricedHoldings: 0,
+    invested: 0,
+    pricedInvested: 0,
+    currentValue: 0,
+    pnl: 0,
+    pnlPercent: null,
+    dayChange: 0,
+    dayChangePercent: null,
+    topHolding: null,
+    stockShare: null,
+    fundShare: null,
+  };
+
+  if (!portfolio) {
+    return {
+      available: false,
+      level: "unknown",
+      summary: "Investment data could not be loaded, so market risk is not included for this report.",
+      portfolio: emptyPortfolio,
+      indices,
+      factors: [],
+      tips: [],
+      dataNotes: ["Market data uses delayed public quotes and is not investment advice."],
+    };
+  }
+
+  if (holdings.length === 0) {
+    return {
+      available: false,
+      level: "none",
+      summary: "No investments are recorded, so portfolio market risk is not measured. Add holdings in Investments to include market exposure.",
+      portfolio: emptyPortfolio,
+      indices,
+      factors: [],
+      tips: [
+        "Record stocks and funds in Investments so the report can measure market exposure and concentration.",
+      ],
+      dataNotes: ["No market data was needed because no holdings are recorded."],
+    };
+  }
+
+  const priced = holdings.filter(
+    (holding) => holding?.currentValue !== null && holding?.currentValue !== undefined && Number.isFinite(Number(holding.currentValue)),
+  );
+  const unpricedCount = holdings.length - priced.length;
+  const investedAll = holdings.reduce(
+    (sum, holding) =>
+      sum + num(holding.invested, num(holding.units) * num(holding.avgCost)),
+    0,
+  );
+  const pricedInvested = priced.reduce(
+    (sum, holding) =>
+      sum + num(holding.invested, num(holding.units) * num(holding.avgCost)),
+    0,
+  );
+  const currentValue = priced.reduce((sum, holding) => sum + num(holding.currentValue), 0);
+  const pnl = currentValue - pricedInvested;
+  const pnlPercent = pricedInvested > 0 ? (pnl / pricedInvested) * 100 : null;
+  let dayChange = 0;
+  let hasDayChangeQuote = false;
+  priced.forEach((holding) => {
+    const change = Number(holding?.quote?.change);
+    if (Number.isFinite(change)) {
+      hasDayChangeQuote = true;
+      dayChange += change * num(holding.units);
+    }
+  });
+  const previousValue = currentValue - dayChange;
+  const dayChangePercent =
+    hasDayChangeQuote && previousValue > 0 ? (dayChange / previousValue) * 100 : null;
+  const stockValue = priced
+    .filter((holding) => holding.kind === "STOCK")
+    .reduce((sum, holding) => sum + num(holding.currentValue), 0);
+  const fundValue = priced
+    .filter((holding) => holding.kind === "FUND")
+    .reduce((sum, holding) => sum + num(holding.currentValue), 0);
+  const sortedPriced = [...priced].sort(
+    (first, second) => num(second.currentValue) - num(first.currentValue),
+  );
+  const top = sortedPriced[0] || null;
+  const topShare = top && currentValue > 0 ? (num(top.currentValue) / currentValue) * 100 : null;
+
+  const factors = [];
+  if (priced.length === 0) {
+    factors.push({
+      level: "info",
+      title: "No live rupee price is available for the recorded holdings",
+      detail: `${holdings.length} holding(s) are recorded, but live quotes are unavailable. Market value and profit or loss cannot be measured.`,
+      action: "Retry later or fix the stored symbol in Investments.",
+    });
+  } else if (top && topShare !== null) {
+    factors.push({
+      level: topShare >= 60 ? "high" : topShare >= 40 ? "medium" : "low",
+      title: `${top.name} is ${pct(topShare, 1)} of market value`,
+      detail: `Largest holding: ${top.name} (${top.symbol || "symbol not set"}) at ${inr(top.currentValue)} of ${inr(currentValue)} priced market value.`,
+      action:
+        topShare >= 40
+          ? "Consider spreading new investments across other holdings or a broad index fund to reduce single-holding risk."
+          : "Keep watching the largest holding share as prices change.",
+    });
+  }
+
+  if (dayChangePercent !== null) {
+    const move = Math.abs(dayChangePercent);
+    factors.push({
+      level: move >= 3 ? "high" : move >= 1.5 ? "medium" : "low",
+      title: `Priced portfolio moved ${pct(dayChangePercent, 1)} today`,
+      detail: `Observed day change is ${inr(dayChange)} across priced holdings.`,
+      action: "A single-day move is normal market variation; check your goal and time horizon before changing holdings.",
+    });
+  }
+
+  const withChange = indices.filter((index) => index.available && index.changePercent !== null);
+  if (withChange.length > 0) {
+    const worst = [...withChange].sort(
+      (first, second) => first.changePercent - second.changePercent,
+    )[0];
+    factors.push({
+      level: worst.changePercent <= -2 ? "high" : worst.changePercent <= -1 ? "medium" : "low",
+      title: `Market index check: ${worst.label} ${pct(worst.changePercent, 1)}`,
+      detail: withChange
+        .map((index) => `${index.label} ${index.changePercent >= 0 ? "+" : ""}${pct(index.changePercent, 1)}`)
+        .join(", "),
+      action: "Broad market moves affect market-linked holdings; review long-term goals instead of reacting to one day.",
+    });
+  } else if (indices.length > 0) {
+    factors.push({
+      level: "info",
+      title: "Market index data is unavailable",
+      detail: "Index moves could not be fetched, so market-wide context is not included.",
+      action: "Retry the report later for market index context.",
+    });
+  }
+
+  if (Number.isFinite(pnlPercent) && pnlPercent <= -10) {
+    factors.push({
+      level: pnlPercent <= -20 ? "high" : "medium",
+      title: `Unrealized loss of ${pct(Math.abs(pnlPercent), 1)} on priced holdings`,
+      detail: `Priced market value ${inr(currentValue)} against cost ${inr(pricedInvested)} gives an unrealized profit or loss of ${inr(pnl)}.`,
+      action: "Check whether each holding still fits your goal and time horizon before deciding to sell or hold.",
+    });
+  }
+
+  if (unpricedCount > 0) {
+    factors.push({
+      level: "info",
+      title: `${unpricedCount} holding${unpricedCount === 1 ? "" : "s"} without a live rupee price`,
+      detail: "Market value, day change and profit or loss cover priced holdings only.",
+      action: "Retry later or fix the stored symbol in Investments.",
+    });
+  }
+
+  const levels = factors.map((factor) => factor.level);
+  const level = priced.length === 0
+    ? "unknown"
+    : levels.includes("high")
+      ? "high"
+      : levels.includes("medium")
+        ? "medium"
+        : "low";
+
+  const summary =
+    level === "unknown"
+      ? "Holdings are recorded, but no live rupee price is available, so market risk could not be measured."
+      : level === "high"
+        ? "Market-risk signals are high in your portfolio. Review concentration and recent price moves before adding exposure."
+        : level === "medium"
+          ? "Some market-risk signals need attention. Review the factors and tips below."
+          : "No major concentration or one-day price stress is visible in your priced portfolio.";
+
+  const tips = [];
+  if (top && topShare !== null && topShare >= 40) {
+    tips.push(
+      `${top.name} is ${pct(topShare, 1)} of priced market value. Spread new investments across other holdings to reduce single-holding risk.`,
+    );
+  }
+  if (unpricedCount > 0) {
+    tips.push("Fix or retry unpriced holdings so the report can value your full portfolio.");
+  }
+  if (withChange.some((index) => index.changePercent <= -1)) {
+    tips.push("A broad market fall affects many holdings at once. Keep your goal horizon in view before acting on one day.");
+  }
+  tips.push("Market quotes are delayed public data and are not investment advice.");
+
+  const dataNotes = [
+    `Quotes and indices use delayed public data${overview?.source ? ` (${overview.source})` : ""}.`,
+    "Unrealized profit or loss compares live priced holdings with their recorded cost. Unpriced holdings are excluded from market value and profit or loss.",
+    "Market risk is based only on your recorded holdings and observed market moves; it is not investment advice or a prediction.",
+  ];
+
+  return {
+    available: true,
+    level,
+    summary,
+    portfolio: {
+      holdingCount: holdings.length,
+      pricedHoldings: priced.length,
+      unpricedHoldings: unpricedCount,
+      invested: Math.round(investedAll * 100) / 100,
+      pricedInvested: Math.round(pricedInvested * 100) / 100,
+      currentValue: Math.round(currentValue * 100) / 100,
+      pnl: Math.round(pnl * 100) / 100,
+      pnlPercent: pnlPercent === null ? null : round1(pnlPercent),
+      dayChange: Math.round(dayChange * 100) / 100,
+      dayChangePercent: dayChangePercent === null ? null : round1(dayChangePercent),
+      topHolding: top
+        ? {
+            name: top.name || "Holding",
+            symbol: top.symbol || null,
+            share: topShare === null ? null : round1(topShare),
+          }
+        : null,
+      stockShare: currentValue > 0 ? round1((stockValue / currentValue) * 100) : null,
+      fundShare: currentValue > 0 ? round1((fundValue / currentValue) * 100) : null,
+    },
+    indices,
+    factors,
+    tips,
+    dataNotes,
+  };
+};
+
+// Goals and improvement tips from real ledger values and planning benchmarks.
+const buildGoals = ({
+  savingsRate,
+  balance,
+  totalIncome,
+  totalExpense,
+  activeMonths,
+  categories,
+  incomeSources,
+  budgets,
+  overBudgets,
+  recurringRatio,
+  recurringMonthlyExpense,
+  avgMonthlyIncome,
+  avgMonthlyExpense,
+  marketRisk,
+}) => {
+  const goals = [];
+
+  if (savingsRate === null) {
+    goals.push({
+      id: "savings-rate",
+      title: "Savings rate",
+      target: "20% of income",
+      current: "Not measured",
+      progressPct: null,
+      status: "no-data",
+      detail: "Record income to measure how much of it remains after expenses.",
+      tips: ["Add income records so the report can size a savings target."],
+    });
+  } else {
+    const gap = Math.max(0, 0.2 * totalIncome - balance);
+    const monthlyGap = activeMonths > 0 ? gap / activeMonths : gap;
+    goals.push({
+      id: "savings-rate",
+      title: "Savings rate",
+      target: "20% of income",
+      current: pct(savingsRate, 1),
+      progressPct: clampPct((savingsRate / 20) * 100),
+      status: savingsRate >= 20 ? "on-track" : savingsRate >= 10 ? "behind" : "at-risk",
+      detail:
+        gap > 0
+          ? `Save ${inr(gap)} more over the recorded period (about ${inr(monthlyGap)} per month) to reach 20% of income.`
+          : "You meet the 20% planning target.",
+      tips:
+        gap > 0
+          ? [
+              `Set aside about ${inr(monthlyGap)} each month from income before variable spending.`,
+              ...(categories[0] && categories[0].share >= 40
+                ? [`Start with ${categories[0].name}; it is ${pct(categories[0].share)} of your expenses.`]
+                : []),
+            ]
+          : ["Keep the 20% target as income and expenses change."],
+    });
+  }
+
+  const emergencyTarget = avgMonthlyExpense * 6;
+  const surplus = avgMonthlyIncome - avgMonthlyExpense;
+  goals.push({
+    id: "emergency-fund",
+    title: "Emergency fund",
+    target: `6 months of expenses (${inr(emergencyTarget)})`,
+    current: "Not tracked",
+    progressPct: null,
+    status: "not-tracked",
+    detail:
+      "FinTrack does not store your cash balance, so it cannot measure progress. Six months of your average monthly spending is the planning target.",
+    tips: [
+      surplus > 0
+        ? `Your average monthly surplus is ${inr(surplus)}. Move part of it into a separate liquid emergency fund.`
+        : "Reduce expenses to create a monthly surplus for the emergency fund.",
+      "Keep the emergency fund in a separate account you can reach quickly.",
+    ],
+  });
+
+  if (budgets.length > 0) {
+    const within = budgets.filter((budget) => num(budget.utilizationPct) <= 100);
+    const totalOver = overBudgets.reduce(
+      (sum, budget) => sum + Math.max(0, num(budget.spending) - num(budget.budget)),
+      0,
+    );
+    goals.push({
+      id: "budgets",
+      title: "Budget limits",
+      target: "All budgets at or under 100%",
+      current: `${within.length} of ${budgets.length} within limit`,
+      progressPct: clampPct((within.length / budgets.length) * 100),
+      status:
+        overBudgets.length === 0
+          ? "on-track"
+          : overBudgets.some((budget) => num(budget.utilizationPct) >= 120)
+            ? "at-risk"
+            : "behind",
+      detail:
+        overBudgets.length > 0
+          ? `Over limit: ${overBudgets.map((budget) => budget.category).slice(0, 4).join(", ")}.`
+          : "Every budget is within its configured limit.",
+      tips:
+        overBudgets.length > 0
+          ? [
+              `Reduce spending in over-limit categories by about ${inr(totalOver)} in total to return to the limits.`,
+            ]
+          : ["Review budget limits before the next period starts."],
+    });
+  } else {
+    goals.push({
+      id: "budgets",
+      title: "Budget limits",
+      target: "At least one active budget",
+      current: "No budgets set",
+      progressPct: null,
+      status: "no-data",
+      detail: "No budget limits are configured, so spending cannot be checked against them.",
+      tips: ["Set a monthly budget for your largest spending categories."],
+    });
+  }
+
+  if (Number.isFinite(recurringRatio)) {
+    const excess = Math.max(0, recurringMonthlyExpense - 0.4 * avgMonthlyIncome);
+    goals.push({
+      id: "recurring-commitments",
+      title: "Recurring commitments",
+      target: "At or below 40% of monthly income",
+      current: `${pct(recurringRatio * 100)} of monthly income`,
+      progressPct: recurringRatio > 0 ? clampPct((0.4 / recurringRatio) * 100) : 100,
+      status: recurringRatio <= 0.4 ? "on-track" : recurringRatio <= 0.6 ? "behind" : "at-risk",
+      detail: `Active recurring plans cost about ${inr(recurringMonthlyExpense)} each month.`,
+      tips:
+        excess > 0
+          ? [
+              `Cancel or renegotiate at least ${inr(excess)} of monthly recurring costs to reach the 40% ceiling.`,
+              "Review subscriptions and regular plans every month.",
+            ]
+          : ["Review active recurring plans each month and cancel unused ones."],
+    });
+  } else {
+    goals.push({
+      id: "recurring-commitments",
+      title: "Recurring commitments",
+      target: "At or below 40% of monthly income",
+      current: "Not measured",
+      progressPct: null,
+      status: "no-data",
+      detail: "Monthly-equivalent income is needed to measure recurring commitments.",
+      tips: ["Add income records to measure recurring commitments."],
+    });
+  }
+
+  if (categories.length > 0) {
+    const top = categories[0];
+    const excess = Math.max(0, num(top.amount) - totalExpense * 0.4);
+    goals.push({
+      id: "spending-concentration",
+      title: "Spending concentration",
+      target: "No category above 40% of spending",
+      current: `${top.name}: ${pct(top.share, 1)}`,
+      progressPct: top.share > 0 ? clampPct((40 / top.share) * 100) : 100,
+      status: top.share <= 40 ? "on-track" : top.share <= 60 ? "behind" : "at-risk",
+      detail: `${inr(top.amount)} spent in ${top.name}.`,
+      tips:
+        excess > 0
+          ? [`Reduce ${top.name} spending by about ${inr(excess)} to bring it below 40% of total spending.`]
+          : ["Keep your largest category below 40% of spending."],
+    });
+  }
+
+  if (incomeSources.length > 0 && totalIncome > 0) {
+    const top = incomeSources[0];
+    goals.push({
+      id: "income-diversification",
+      title: "Income diversification",
+      target: "No income source above 60% of income",
+      current: `${top.name}: ${pct(top.share, 1)}`,
+      progressPct: top.share > 0 ? clampPct((60 / top.share) * 100) : 100,
+      status: top.share <= 60 ? "on-track" : top.share <= 80 ? "behind" : "at-risk",
+      detail: `${top.name} provides ${inr(top.amount)} of recorded income.`,
+      tips:
+        top.share > 60
+          ? ["Build a second income source or hold a larger emergency fund while one source provides most income."]
+          : ["Keep income records complete to track diversification."],
+    });
+  }
+
+  if (marketRisk?.available && marketRisk.portfolio?.topHolding?.share !== null && marketRisk.portfolio?.topHolding?.share !== undefined) {
+    const top = marketRisk.portfolio.topHolding;
+    goals.push({
+      id: "investment-diversification",
+      title: "Investment diversification",
+      target: "No holding above 60% of market value",
+      current: `${top.name}: ${pct(top.share, 1)}`,
+      progressPct: top.share > 0 ? clampPct((60 / top.share) * 100) : 100,
+      status: top.share <= 60 ? "on-track" : top.share <= 75 ? "behind" : "at-risk",
+      detail: `Largest holding share of priced market value (${inr(marketRisk.portfolio.currentValue)}).`,
+      tips:
+        top.share > 60
+          ? [`Avoid adding more to ${top.name}; spread new investments across other holdings or a broad index fund.`]
+          : ["Keep reviewing holding concentration as prices change."],
+    });
+  }
+
+  return goals;
 };
 
 // Pure analysis step so it can be tested without a database.
@@ -298,6 +1026,48 @@ const analyzeReportData = (raw = {}) => {
   const recurringMonthlyIncome = activeRecurring
     .filter((item) => String(item.type).toUpperCase() === "INCOME")
     .reduce((sum, item) => sum + monthlyEquivalent(item), 0);
+  const monthlyIncomeAverage = totalIncome / activeMonths;
+  const monthlyExpenseAverage = totalExpense / activeMonths;
+
+  const marketRisk = buildMarketRisk(raw);
+  const riskRegister = buildRiskRegister({
+    now,
+    savingsRate,
+    expenseRatio,
+    balance,
+    totalIncome,
+    totalExpense,
+    activeMonths,
+    monthly,
+    categoryRows: categories,
+    incomeSources,
+    budgets,
+    overBudgets,
+    anomalies,
+    pendingBills,
+    recurringRatio,
+    recurringMonthlyExpense,
+    avgMonthlyIncome: monthlyIncomeAverage,
+    comparison,
+    dataConfidence,
+    intelligence,
+  });
+  const goals = buildGoals({
+    savingsRate,
+    balance,
+    totalIncome,
+    totalExpense,
+    activeMonths,
+    categories,
+    incomeSources,
+    budgets,
+    overBudgets,
+    recurringRatio,
+    recurringMonthlyExpense,
+    avgMonthlyIncome: monthlyIncomeAverage,
+    avgMonthlyExpense: monthlyExpenseAverage,
+    marketRisk,
+  });
 
   const tips = [];
   if (savingsRate === null) {
@@ -326,6 +1096,10 @@ const analyzeReportData = (raw = {}) => {
   if (tips.length < 4) {
     tips.push("Keep descriptions on expenses so records are easy to recognise.");
   }
+  for (const tip of [...goals.flatMap((goal) => goal.tips || []), ...(marketRisk.tips || [])]) {
+    if (tip && !tips.includes(tip)) tips.push(tip);
+  }
+  const uniqueTips = [...new Set(tips)].slice(0, 12);
 
   const latest = (raw.recentExpenses || []).map((expense, index) => ({
     id: expense?._id ? String(expense._id) : `${index}`,
@@ -337,8 +1111,6 @@ const analyzeReportData = (raw = {}) => {
     date: expense?.date || null,
   }));
 
-  const monthlyIncomeAverage = totalIncome / activeMonths;
-  const monthlyExpenseAverage = totalExpense / activeMonths;
   const largestExpense = (raw.largestExpenses || [])[0] || null;
 
   return {
@@ -397,6 +1169,9 @@ const analyzeReportData = (raw = {}) => {
       recurringMonthlyIncome: Math.round(recurringMonthlyIncome),
       recurringCount: activeRecurring.length,
     },
+    riskRegister,
+    marketRisk,
+    goals,
     anomalies,
     recommendations,
     records: {
@@ -405,7 +1180,7 @@ const analyzeReportData = (raw = {}) => {
       detailLimit: DETAIL_LIMIT,
       latest: latest.slice(0, PDF_RECORD_ROWS),
     },
-    tips,
+    tips: uniqueTips,
     confidence: dataConfidence
       ? {
           level: dataConfidence.level || "low",
@@ -414,6 +1189,25 @@ const analyzeReportData = (raw = {}) => {
       : null,
     intelligenceAvailable: Boolean(intelligence),
   };
+};
+
+const collectInvestmentData = async (userId) => {
+  try {
+    const portfolio = await investmentService.getPortfolio(userId);
+    let marketOverview = null;
+
+    if (Array.isArray(portfolio?.holdings) && portfolio.holdings.length > 0) {
+      try {
+        marketOverview = await marketDataService.marketOverview();
+      } catch {
+        marketOverview = null;
+      }
+    }
+
+    return { portfolio, marketOverview };
+  } catch {
+    return { portfolio: null, marketOverview: null };
+  }
 };
 
 const collectRawReportData = async (userId) => {
@@ -443,6 +1237,7 @@ const collectRawReportData = async (userId) => {
     bills,
     recurring,
     categories,
+    investmentData,
   ] = await Promise.all([
     IncomeModel.aggregate([
       { $match: { userID: objectId } },
@@ -491,6 +1286,7 @@ const collectRawReportData = async (userId) => {
       .select("title amount type frequency nextDate")
       .lean(),
     CategoryModel.find({}).select("_id name type").lean(),
+    collectInvestmentData(objectId),
   ]);
 
   const incomeTotals = incomeTotalsRows[0] || { total: 0, count: 0 };
@@ -522,6 +1318,8 @@ const collectRawReportData = async (userId) => {
     recentExpenses,
     pendingBills: bills,
     activeRecurring: recurring,
+    portfolio: investmentData.portfolio,
+    marketOverview: investmentData.marketOverview,
     firstDate: expenseTotals.firstDate || null,
     lastDate: expenseTotals.lastDate || now,
   };
@@ -919,6 +1717,33 @@ const writePdfReport = (doc, reportData) => {
     })),
   );
 
+  // Detailed risk register
+  if (Array.isArray(report.riskRegister) && report.riskRegister.length) {
+    ensureSpace(doc, 90);
+    drawSectionTitle(doc, "Detailed risk register", "Each finding shows the evidence and a practical action.");
+    drawBulletCards(
+      doc,
+      report.riskRegister.map((risk) => ({
+        title: `${risk.title} (${String(risk.level).toUpperCase()})`,
+        detail: [
+          risk.evidence,
+          risk.impact ? `Impact: ${risk.impact}` : "",
+          risk.action ? `Action: ${risk.action}` : "",
+        ]
+          .filter(Boolean)
+          .join(" "),
+        tone:
+          risk.level === "high"
+            ? NEGATIVE
+            : risk.level === "medium"
+              ? WARNING
+              : risk.level === "low"
+                ? POSITIVE
+                : PRIMARY,
+      })),
+    );
+  }
+
   // Monthly chart
   ensureSpace(doc, 210);
   drawSectionTitle(doc, "Monthly cash flow", "Income and expenses for the last 12 months.");
@@ -973,6 +1798,139 @@ const writePdfReport = (doc, reportData) => {
       obligations.bills.map((bill) => ({
         label: bill.name,
         value: `${inr(bill.amount)} · due ${bill.dueDate ? new Date(bill.dueDate).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "—"}`,
+      })),
+    );
+  }
+
+  // Market risk
+  const marketRisk = report.marketRisk || {};
+  const marketPortfolio = marketRisk.portfolio || {};
+  ensureSpace(doc, 100);
+  drawSectionTitle(doc, "Market risk and investments", "Market exposure from your recorded holdings and public quotes.");
+  if (!marketRisk.available) {
+    doc.font("Helvetica").fontSize(8.5).fillColor(MUTED).text(
+      String(marketRisk.summary || "No investments are recorded, so market risk is not measured."),
+      PAGE_MARGIN,
+      doc.y,
+      { width: CONTENT_WIDTH },
+    );
+    doc.y += 10;
+  } else {
+    const marketTone =
+      marketRisk.level === "high" ? NEGATIVE : marketRisk.level === "medium" ? WARNING : marketRisk.level === "low" ? POSITIVE : MUTED;
+    drawStatTiles(doc, [
+      {
+        label: "Priced market value",
+        value: inr(marketPortfolio.currentValue),
+        color: INK,
+        hint: `${num(marketPortfolio.pricedHoldings)} priced / ${num(marketPortfolio.holdingCount)} holdings`,
+      },
+      {
+        label: "Priced cost",
+        value: inr(marketPortfolio.pricedInvested),
+        hint: `All holdings cost ${inr(marketPortfolio.invested)}`,
+      },
+      {
+        label: "Unrealized P/L",
+        value: inr(marketPortfolio.pnl),
+        color: num(marketPortfolio.pnl) < 0 ? NEGATIVE : POSITIVE,
+        hint:
+          marketPortfolio.pnlPercent === null || marketPortfolio.pnlPercent === undefined
+            ? "Priced holdings only"
+            : pct(marketPortfolio.pnlPercent, 1),
+      },
+      {
+        label: "Day change",
+        value: inr(marketPortfolio.dayChange),
+        color: num(marketPortfolio.dayChange) < 0 ? NEGATIVE : POSITIVE,
+        hint:
+          marketPortfolio.dayChangePercent === null || marketPortfolio.dayChangePercent === undefined
+            ? "Observed day move"
+            : pct(marketPortfolio.dayChangePercent, 1),
+      },
+    ]);
+    doc.font("Helvetica-Bold").fontSize(9).fillColor(marketTone).text(
+      `Market risk level: ${String(marketRisk.level || "unknown").toUpperCase()}`,
+      PAGE_MARGIN,
+      doc.y,
+    );
+    doc.y += 2;
+    doc.font("Helvetica").fontSize(8.5).fillColor(MUTED).text(String(marketRisk.summary || ""), PAGE_MARGIN, doc.y, {
+      width: CONTENT_WIDTH,
+    });
+    doc.y += 10;
+
+    const availableIndices = (Array.isArray(marketRisk.indices) ? marketRisk.indices : []).filter(
+      (index) => index.available,
+    );
+    if (availableIndices.length) {
+      drawKeyValueRows(
+        doc,
+        availableIndices.map((index) => ({
+          label: index.label,
+          value: `${index.price === null || index.price === undefined ? "—" : index.price.toLocaleString("en-IN")} · ${
+            index.changePercent === null || index.changePercent === undefined
+              ? "—"
+              : `${index.changePercent >= 0 ? "+" : ""}${pct(index.changePercent, 1)}`
+          }`,
+          color: num(index.changePercent) < 0 ? NEGATIVE : POSITIVE,
+        })),
+      );
+    }
+
+    drawBulletCards(
+      doc,
+      (marketRisk.factors || []).map((factor) => ({
+        title: factor.title,
+        detail: [factor.detail, factor.action ? `Action: ${factor.action}` : ""].filter(Boolean).join(" "),
+        tone:
+          factor.level === "high"
+            ? NEGATIVE
+            : factor.level === "medium"
+              ? WARNING
+              : factor.level === "low"
+                ? POSITIVE
+                : PRIMARY,
+      })),
+    );
+    if (Array.isArray(marketRisk.tips) && marketRisk.tips.length) {
+      drawBulletCards(
+        doc,
+        marketRisk.tips.map((tip) => ({ title: tip })),
+        { color: PRIMARY },
+      );
+    }
+    if (Array.isArray(marketRisk.dataNotes) && marketRisk.dataNotes.length) {
+      doc.font("Helvetica").fontSize(7.5).fillColor(MUTED).text(marketRisk.dataNotes.join(" "), PAGE_MARGIN, doc.y, {
+        width: CONTENT_WIDTH,
+      });
+      doc.y += 12;
+    }
+  }
+
+  // Goals and improvement tips
+  if (Array.isArray(report.goals) && report.goals.length) {
+    ensureSpace(doc, 90);
+    drawSectionTitle(doc, "Goals and improvement tips", "Progress against planning targets built from your records.");
+    drawBulletCards(
+      doc,
+      report.goals.map((goal) => ({
+        title: `${goal.title} · ${String(goal.status || "").replace(/-/g, " ")}`,
+        detail: [
+          `Current: ${goal.current} | Target: ${goal.target}`,
+          goal.detail,
+          ...(Array.isArray(goal.tips) ? goal.tips.map((tip) => `Tip: ${tip}`) : []),
+        ]
+          .filter(Boolean)
+          .join(" "),
+        tone:
+          goal.status === "at-risk"
+            ? NEGATIVE
+            : goal.status === "behind"
+              ? WARNING
+              : goal.status === "on-track"
+                ? POSITIVE
+                : PRIMARY,
       })),
     );
   }

@@ -180,6 +180,53 @@ Audit/system entries written by `infrastructure/audit.service.js` and surfaced a
 `userID`, `investmentID`, `type`, `units`, `price`, `tradedAt`, `notes` — the ledger that
 recomputes `avgCost` and `units`.
 
+## Import, split groups and platform state
+
+### `bankaccounts`
+
+`userID`, `bankName` (≤ 80), `last4` (4 digits, never the full number), `label` (≤ 60).
+Unique index `(userID, bankName, last4)`.
+
+### `bankstatementtransactions`
+
+`userID`, `importHash`, `bankName`, `type` (`DEBIT`/`CREDIT`), `amount`, `isoDate`,
+`description`, `ref`, `merchantOrPayee`, `paymentMode`, `categoryName`, `bankAccountID`,
+`expenseID`, `incomeID`, `sourceFileName`. Unique partial `(userID, importHash)` blocks
+duplicate imports; list indexes `(userID, isoDate)` and
+`(userID, bankAccountID, isoDate)`.
+
+### `statementvaults`
+
+`userID`, `bankName`, `passwordHint`, `encryptedPassword`, `iv`, `authTag` (AES-256-GCM,
+secret fields `select: false` and stripped from JSON). Unique `(userID, bankName)`.
+
+### `mailconnections`
+
+`userID`, `provider` (`gmail`), `email`, `scopes`, `encryptedRefreshToken`, `iv`, `authTag`,
+`connectedAt`, `lastFetchedAt`. Unique `(userID, provider)`; secret fields `select: false`.
+
+### `mailimports`
+
+`userID`, `provider`, `messageId`, `attachmentId`, `fileName`, `importedAt`. Unique
+`(userID, provider, messageId, attachmentId)`. Only marks imported attachments; no mail body
+is stored.
+
+### `splitgroups`
+
+`name`, `description`, `currency` (`INR`), `createdBy`, `members[]` (`userId`, `name`,
+`email`, `netBalance`), `inviteCode` (unique), `isArchived`.
+
+### `splitexpenses`
+
+`groupId`, `title`, `category`, `totalAmount`, `paidBy`, `splitType`
+(`EQUAL`/`EXACT`/`PERCENTAGE`), `splits[]` (`userId`, `owedAmount`, `percentage`), `date`,
+`notes`, `createdBy`, `personalExpenseId`.
+
+### `settlements`
+
+`groupId`, `fromUserId`, `toUserId`, `amount`, `paymentMode` (`UPI`/`Cash`/`Bank Transfer`),
+`settledAt`, `recordedBy`.
+
 ## Relationships
 
 ```mermaid

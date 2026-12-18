@@ -105,7 +105,10 @@ reports `cache: "degraded"`.
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `LEGACY_LIST_MAX` | `2000` | Cap for legacy list endpoints |
-| `REPORT_DETAIL_LIMIT` | `1000` | Rows included in a report |
+| `REPORT_DETAIL_LIMIT` | `1000` | Rows analysed for the report (the PDF prints the latest 50)
+| `STATEMENT_VAULT_SECRET` | unset | AES-256-GCM key for saved statement passwords; falls back to a key derived from `JWT_SECRET`
+| `STATEMENT_PARSE_RATE_LIMIT` | `30` | Statement uploads per user per 15 min
+| `STATEMENT_CONFIRM_RATE_LIMIT` | `60` | Statement confirmations per user per 15 min
 | `PURCHASE_IMAGE_URL_TTL_SECONDS` | unset | Signed receipt-link lifetime |
 | `INVESTMENT_MARKET_RATE_LIMIT` | `60` | Market requests per user per minute |
 | `STORE_FETCH_WAIT_SECONDS` | unset | Store fetch timeout |
@@ -115,7 +118,9 @@ reports `cache: "degraded"`.
 
 | Variable | Meaning |
 | --- | --- |
-| `GEMINI_API_KEY` | Google Gemini key for AI endpoints; without it they degrade to deterministic answers |
+| `GEMINI_API_KEY` | Google Gemini key for AI endpoints; without it they degrade to deterministic answers
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_OAUTH_REDIRECT_URL` | Gmail statement import OAuth client; without them the Gmail card reports it is not set up
+| `BACKEND_URL` | Repository variable (not backend `.env`) used by the keep-warm workflow to pick the URL to ping
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `AWS_BUCKET_NAME` | S3 for profile images; uploads return 503 when missing |
 
 ## Development and scripts

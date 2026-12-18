@@ -17,7 +17,8 @@ All paths below are absolute. Every response is `{ success, message, data }`; er
 
 | Method | Path | Auth | Purpose |
 | --- | --- | --- | --- |
-| GET | `/health` | — | Liveness: `{ "status": "ok" }` |
+| GET | `/health` | — | Liveness: `{ "status": "ok" }`; records the ping for `/api/ops/pings` |
+| GET | `/api/health` | — | Same liveness body behind the frontend `/api` proxy; not recorded as a ping |
 | GET | `/ready` | — | `checks: { database, cache, email }`; 503 while Mongo is down |
 | GET | `/api-docs` | — | Swagger UI (non-production, or `ENABLE_API_DOCS=true`) |
 
@@ -116,9 +117,82 @@ All paths below are absolute. Every response is `{ success, message, data }`; er
 
 ## Reports
 
+The report engine (`src/services/report.engine.js`) analyses the caller's records once and
+returns the same model for JSON preview and PDF output. Both endpoints are cached per user
+(`report.cache.js`). There is no date query; the report covers the user's history with a
+12-month cash-flow window. Empty data still produces a valid report.
+
 | Method | Path | Auth | Purpose |
 | --- | --- | --- | --- |
-| GET | `/api/reports/me` | 🔑 | Generate a report for a period (query: range/format) |
+| GET | `/api/reports/me/preview` | 🔑 | Analysed report as JSON: totals, 12-month cash flow + balance trend, categories, income sources, budgets, obligations, health/risk factors, anomalies, recommendations, tips, latest 50 records, confidence |
+| GET | `/api/reports/me` | 🔑 | Multi-page A4 PDF (`financial-report.pdf`) with vector charts, risk and tables (built with pdfkit) |
+
+## Split groups
+
+Mounted at `/api/split-groups`, `requireAuth` at router level. Group expenses are separate
+from the personal ledger; `syncToPersonal` optionally mirrors the payer's own share into
+their expenses.
+
+| Method | Path | Auth | Purpose |
+| --- | --- | --- | --- |
+| POST | `/api/split-groups` | 🔑 | Create `{ name, description? }` |
+| POST | `/api/split-groups/join/:inviteCode` | 🔑 | Join a group by invite code |
+| GET | `/api/split-groups` | 🔑 | Caller's groups with net balance |
+| GET | `/api/split-groups/:groupId` | 🔑 member | Group detail: members, expenses, balances, simplified settle-up transfers |
+| POST | `/api/split-groups/:groupId/expenses` | 🔑 member | Add an expense (`splitType`: `EQUAL`/`EXACT`/`PERCENTAGE`) |
+| DELETE | `/api/split-groups/:groupId/expenses/:expenseId` | 🔑 member | Delete an expense |
+| POST | `/api/split-groups/:groupId/settle` | 🔑 member | Record a settlement `{ fromUserId, toUserId, amount, paymentMode?, settledAt? }` |
+
+## Bank accounts
+
+Mounted at `/api/bank-accounts`, `requireAuth` at router level. Only the last four digits are
+stored and returned masked.
+
+| Method | Path | Auth | Purpose |
+| --- | --- | --- | --- |
+| GET | `/api/bank-accounts` | 🔑 | Caller's saved accounts |
+| POST | `/api/bank-accounts` | 🔑 | `{ bankName, last4, label? }` |
+| DELETE | `/api/bank-accounts/:id` | 🔑 owner | Remove an account |
+
+## Bank statement import
+
+Mounted at `/api/bank-statements`, `requireAuth` at router level. Parsing is read-only;
+confirming writes through the Expense and Income services. Duplicate rows are blocked by a
+per-user deterministic `importHash`.
+
+| Method | Path | Auth | Purpose |
+| --- | --- | --- | --- |
+| GET | `/api/bank-statements/vault` | 🔑 | Saved password metadata (`?bankName=` optional) |
+| PUT | `/api/bank-statements/vault` | 🔑 | Save encrypted password `{ bankName, password, passwordHint? }` |
+| DELETE | `/api/bank-statements/vault/:bankName` | 🔑 | Remove one saved password |
+| DELETE | `/api/bank-statements/vault` | 🔑 | Clear all saved passwords |
+| POST | `/api/bank-statements/parse` | 🔑 rate-limited | Multipart `file` (CSV/PDF ≤ 5 MB) + bank/password/profile fields → preview rows |
+| POST | `/api/bank-statements/confirm` | 🔑 rate-limited 📝 | Save selected rows `{ bankName, fileName?, bankAccountID?, sourceMail?, transactions[] }` (1–200 rows) |
+| GET | `/api/bank-statements/imports` | 🔑 | Saved rows with `limit`, `account` (id or `none`), `type`, `from`, `to`, `search`; totals per account |
+| PATCH | `/api/bank-statements/imports/account` | 🔑 | Set an account on all rows without one (`?account=none`, body `{ accountID }`) |
+| PATCH | `/api/bank-statements/imports/:id/account` | 🔑 owner | Set the account on one row |
+
+Rate limits: `STATEMENT_PARSE_RATE_LIMIT` (default 30 / 15 min) and
+`STATEMENT_CONFIRM_RATE_LIMIT` (default 60 / 15 min) per user.
+
+## Mail import (Gmail statements)
+
+Mounted at `/api/mail-import`. Read-only access (`gmail.readonly`). The callback is public
+because Google redirects without headers; a signed `state` identifies the user.
+
+| Method | Path | Auth | Purpose |
+| --- | --- | --- | --- |
+| GET | `/api/mail-import/gmail/callback` | signed state | OAuth redirect target; connects the mailbox and redirects to `/private/import` |
+| GET | `/api/mail-import/gmail/status` | 🔑 | Connection state |
+| GET | `/api/mail-import/gmail/auth-url` | 🔑 | Google consent URL with signed state |
+| POST | `/api/mail-import/gmail/disconnect` | 🔑 | Remove connection and revoke the Google grant |
+| GET | `/api/mail-import/gmail/messages` | 🔑 | Statement mails from the last `days` (1–90, default 30), with Imported marks |
+| POST | `/api/mail-import/gmail/import` | 🔑 | Download and parse one attachment `{ messageId, attachmentId, bankName?, password?, useSavedPassword?, savePassword?, firstName?, dob?, last4AccountOrMobile? }` |
+
+Requires `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `GOOGLE_OAUTH_REDIRECT_URL`. The
+daily `mail.statements.daily` job checks linked mailboxes and sends one notification per new
+statement mail. Imported marks are stored with the confirmed rows so a mail is not imported
+twice.
 
 ## Summaries
 
@@ -243,7 +317,7 @@ Market endpoints share one budget per user (`INVESTMENT_MARKET_RATE_LIMIT`, defa
 | --- | --- | --- | --- |
 | GET | `/api/ops/runtime` | — | Instance id, database state, scheduler, outbox, realtime, cache stats |
 | GET | `/api/ops/jobs` | — | Recent job runs |
-| GET | `/api/ops/pings` | — | Recent `GET /health` pings (`limit` ≤ 200, in memory) |
+| GET | `/api/ops/pings` | — | Recent `GET /health` pings (`limit` ≤ 200, in memory); admin Health pings page reads this |
 | GET | `/api/ops/events` | — | Failed outbox events |
 
 These are intentionally unauthenticated for probes; they expose operational metadata, not

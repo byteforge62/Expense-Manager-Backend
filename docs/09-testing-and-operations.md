@@ -40,12 +40,14 @@ without a server. `JOBS_ENABLED` is false under test, so no timers start.
 | Expenses | `expense.create`, `expense.update`, `expense.delete` |
 | Platform | `health`, `api-platform`, `app-cors-wiring`, `csrf.middleware` |
 | Finance modules | `financial-intelligence`, `investment.api`, `investment.market-rate-limit`, `purchase.records`, `purchase-image-access`, `store-connections`, `report` |
+| Report engine | `tests/unit/report.engine` style probes (analysis + PDF); `tests/report.test.js` covers the API surface |
 | AI | `ai.service`, `ai.validation` (unit-level behaviour and schema checks) |
 | Validation | `category.validation` |
 | Unit (`tests/unit/`) | `memory-cache`, `cors-origins`, `auth-cookie-options`, `events-and-idempotency`, `pagination-and-list-query`, `dashboard-overview-invalidation`, `summaries-and-notifications`, `automation-signals`, recurring engine (`recurring-engine.service`, `recurring-engine-enddate`), financial intelligence (`financial-intelligence.engine`, `-cache`, `-route`, `-repository`, `financial-data.service`, `recommendation-rule.engine`), forecasting (`financial-forecast.engine`), investments (`investment.ledger`, `investment.ledger.service`, `investment-portfolio.service`, `investment-plan.service`, `investment.validation`, `market-data.service`), purchase intelligence (`purchase-intelligence.service`, `product-url.service`, `purchase.validation`, `affordability.engine`) |
-| Integration (`tests/integration/`) | `financial-forecast.auth`, `financial-forecast.data-integrity`, `recurring-index.integration` |
+| Integration (`tests/integration/`) | `financial-forecast.auth`, `financial-forecast.data-integrity`, `recurring-index.integration`, `bank-accounts`, `bank-statement.api`, `bank-statement.imports`, `mail-import.api`, `mail-import.connection`, `mail-import.confirm-mark`, `mail-sweep`, `split-groups.api` |
+| Import/split units | `bank-statement-banks`, `bank-statement-parser`, `bank-statement-vault`, `gmail-oauth`, `mail-sweep-job`, `debt-simplifier` |
 
-32 top-level suites currently, plus the subfolders.
+32 top-level suites, plus the unit and integration subfolders. The full suite needs a MongoDB test database; for pure probes without Mongo, call `report.engine.js` functions (`analyzeReportData`, `writePdfReport`) directly.
 
 ## 4. CI
 
