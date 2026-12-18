@@ -4,10 +4,12 @@ const IncomeModel = require("../models/IncomeModel");
 const CategoryModel = require("../models/CategoryModel");
 const BillModel = require("../models/BillModel");
 const RecurringModel = require("../models/RecurringModel");
+const GoalModel = require("../modules/goals/models/GoalModel");
 const { NotFoundError } = require("../errors/AppError");
 const { generateFinancialIntelligence } = require("../modules/financial-intelligence/services/financial-intelligence.service");
 const investmentService = require("../modules/investments/investment.service");
 const marketDataService = require("../modules/investments/market-data.service");
+const { generateFinancialForecast } = require("../modules/financial-forecasting/services/financial-forecast.service");
 
 // One report engine: turns raw ledger data into an analysed report and
 // renders the same report as a PDF with vector charts.
@@ -15,6 +17,7 @@ const marketDataService = require("../modules/investments/market-data.service");
 const PDF_RECORD_ROWS = 50;
 const DETAIL_LIMIT = Number(process.env.REPORT_DETAIL_LIMIT) || 1000;
 const MONTH_WINDOW = 12;
+const FORECAST_HORIZON_MONTHS = 3;
 
 const INK = "#1e293b";
 const MUTED = "#64748b";
@@ -620,8 +623,173 @@ const buildMarketRisk = (raw = {}) => {
   };
 };
 
-// Goals and improvement tips from real ledger values and planning benchmarks.
+// Cash-flow outlook from the existing financial forecasting module.
+const buildCashFlowOutlook = (raw = {}) => {
+  const forecast = raw.forecast || null;
+  const empty = {
+    available: false,
+    level: "unknown",
+    summary: "A cash-flow outlook could not be generated for this report.",
+    horizonMonths: FORECAST_HORIZON_MONTHS,
+    openingCash: 0,
+    period: null,
+    baseline: null,
+    confidence: null,
+    expected: null,
+    best: null,
+    worst: null,
+    monthly: [],
+    risks: [],
+    tips: [],
+    warnings: [],
+    dataNotes: [
+      "FinTrack does not store your cash balance, so the outlook starts from zero opening cash and shows projected net cash flow.",
+    ],
+  };
+
+  if (!forecast || !forecast.scenarios) return empty;
+
+  const scenarioDefs = [
+    ["expected", "Expected"],
+    ["best", "Best case"],
+    ["worst", "Worst case"],
+  ];
+  const scenarios = {};
+
+  for (const [key, label] of scenarioDefs) {
+    const source = forecast.scenarios[key];
+    if (!source || !Array.isArray(source.monthly)) {
+      scenarios[key] = null;
+      continue;
+    }
+
+    const monthly = source.monthly.map((month) => ({
+      month: month.month || null,
+      label: monthLabel(month.month || ""),
+      totalIncome: num(month.totalIncome),
+      totalExpenses: num(month.totalExpenses),
+      netCashFlow: num(month.netCashFlow),
+      closingBalance: num(month.closingBalance),
+      pendingBills: num(month.pendingBills),
+      scheduledIncome: num(month.scheduledIncome),
+      scheduledExpenses: num(month.scheduledExpenses),
+    }));
+
+    scenarios[key] = {
+      label,
+      description: source.description || "",
+      totalIncome: num(source.totalIncome),
+      totalExpenses: num(source.totalExpenses),
+      netCashFlow: num(source.netCashFlow),
+      closingBalance: num(source.closingBalance),
+      monthly,
+    };
+  }
+
+  const expected = scenarios.expected;
+  if (!expected || expected.monthly.length === 0) {
+    return {
+      ...empty,
+      summary: "The forecast did not return any monthly projection.",
+    };
+  }
+
+  const negativeMonths = (scenario) =>
+    scenario ? scenario.monthly.filter((month) => month.closingBalance < 0) : [];
+  const lowest = (scenario) =>
+    scenario.monthly.reduce(
+      (min, month) => Math.min(min, month.closingBalance),
+      scenario.monthly[0].closingBalance,
+    );
+  const expectedNegative = negativeMonths(expected);
+  const worstNegative = negativeMonths(scenarios.worst);
+  const minExpected = lowest(expected);
+  const minWorst = scenarios.worst ? lowest(scenarios.worst) : null;
+  const risks = [];
+
+  if (expectedNegative.length > 0) {
+    const first = expectedNegative[0];
+    risks.push({
+      level: "high",
+      title: `Projected negative balance in ${expectedNegative.length} of ${expected.monthly.length} month(s)`,
+      detail: `Expected closing cash flow falls to ${inr(minExpected)} in ${first.label}. Projected income is ${inr(expected.totalIncome)} against projected expenses of ${inr(expected.totalExpenses)}.`,
+      action: `Reduce planned spending or move income earlier before ${first.label} to cover the projected shortfall of ${inr(Math.abs(minExpected))}.`,
+    });
+  } else if (worstNegative.length > 0) {
+    risks.push({
+      level: "medium",
+      title: `Worst-case outlook turns negative in ${worstNegative.length} month(s)`,
+      detail: `The illustrative worst case closes at ${inr(minWorst)} in ${worstNegative[0].label}. The expected case stays at or above zero.`,
+      action: "Keep a cash buffer and review variable spending so a bad month does not push the balance below zero.",
+    });
+  } else {
+    risks.push({
+      level: "low",
+      title: "No negative balance projected",
+      detail: `Expected closing cash flow stays at or above zero across the ${expected.monthly.length}-month outlook; the lowest point is ${inr(minExpected)}.`,
+      action: "Keep the buffer in place and update the outlook when income, bills or recurring plans change.",
+    });
+  }
+
+  const tips = [];
+  if (expectedNegative.length > 0) {
+    tips.push(
+      `Projected expenses are above projected income in ${expectedNegative.map((month) => month.label).join(", ")}. Cut optional costs or move income earlier.`,
+    );
+  }
+  if (scenarios.worst && minWorst !== null && minWorst < 0) {
+    tips.push(
+      "The worst-case scenario also falls below zero. Build an emergency buffer before adding new recurring costs.",
+    );
+  }
+  tips.push("Forecast results are estimates from recent history and known bills, not guarantees.");
+
+  const level = expectedNegative.length > 0 ? "high" : worstNegative.length > 0 ? "medium" : "low";
+  const summary =
+    level === "high"
+      ? "Projected spending is above projected income in one or more months. Review the size and timing of upcoming costs."
+      : level === "medium"
+        ? "The expected outlook stays at or above zero, but the worst-case scenario falls below zero."
+        : "Projected income covers projected expenses across the outlook.";
+
+  const warnings = Array.isArray(forecast.warnings)
+    ? forecast.warnings.filter(Boolean)
+    : [];
+  const dataNotes = [
+    "FinTrack does not store your cash balance. The outlook starts from zero opening cash, so closing values show cumulative net cash flow, not your bank balance.",
+    `The projection uses the last 90 days of non-recurring records, active recurring plans and pending bills over ${expected.monthly.length} month(s).`,
+    "Best and worst cases adjust only the historical baseline; they are illustrative and not guarantees.",
+  ];
+
+  return {
+    available: true,
+    level,
+    summary,
+    horizonMonths: forecast.forecastPeriod?.horizonMonths || FORECAST_HORIZON_MONTHS,
+    openingCash: num(forecast.openingCash),
+    period: forecast.forecastPeriod
+      ? {
+          startDate: forecast.forecastPeriod.startDate,
+          endDate: forecast.forecastPeriod.endDate,
+        }
+      : null,
+    baseline: forecast.historicalDailyBaseline || null,
+    confidence: forecast.dataConfidence || null,
+    expected,
+    best: scenarios.best,
+    worst: scenarios.worst,
+    monthly: expected.monthly,
+    risks,
+    tips,
+    warnings,
+    dataNotes,
+  };
+};
+
+// Saved goal progress first, then planning benchmarks when no goals are saved.
 const buildGoals = ({
+  now,
+  savedGoals = [],
   savingsRate,
   balance,
   totalIncome,
@@ -638,6 +806,97 @@ const buildGoals = ({
   marketRisk,
 }) => {
   const goals = [];
+  const tracked = [];
+  const surplus = avgMonthlyIncome - avgMonthlyExpense;
+  const monthMs = 30.44 * 24 * 60 * 60 * 1000;
+
+  (Array.isArray(savedGoals) ? savedGoals : []).forEach((item, index) => {
+    const name = typeof item?.name === "string" && item.name.trim() ? item.name.trim() : "Goal";
+    const target = num(item?.targetAmount);
+    const saved = num(item?.savedAmount);
+    if (!(target > 0)) return;
+
+    const remaining = Math.max(0, target - saved);
+    const progressPct = clampPct((saved / target) * 100);
+    const parsedDate = item?.targetDate ? new Date(item.targetDate) : null;
+    const targetDate = parsedDate && !Number.isNaN(parsedDate.getTime()) ? parsedDate : null;
+    const monthsLeft = targetDate
+      ? Math.max(0, Math.ceil((targetDate.getTime() - now.getTime()) / monthMs))
+      : null;
+    const neededMonthly = remaining > 0 && monthsLeft ? remaining / monthsLeft : null;
+
+    let status = "behind";
+    if (remaining <= 0) {
+      status = "achieved";
+    } else if (targetDate && monthsLeft === 0) {
+      status = "at-risk";
+    } else if (neededMonthly !== null) {
+      if (surplus > 0 && neededMonthly <= surplus) status = "on-track";
+      else if (surplus > 0 && neededMonthly <= surplus * 1.5) status = "behind";
+      else status = "at-risk";
+    } else {
+      status = progressPct >= 50 ? "on-track" : progressPct > 0 ? "behind" : "at-risk";
+    }
+
+    const dateText = targetDate
+      ? targetDate.toLocaleDateString("en-GB", {
+          day: "numeric",
+          month: "short",
+          year: "numeric",
+          timeZone: "UTC",
+        })
+      : null;
+
+    const detailParts = [];
+    if (remaining <= 0) {
+      detailParts.push(`Goal reached: ${inr(saved)} saved of ${inr(target)}.`);
+    } else {
+      detailParts.push(`${inr(remaining)} left to reach ${inr(target)}.`);
+      if (neededMonthly !== null) {
+        detailParts.push(
+          `Save about ${inr(neededMonthly)} each month for ${monthsLeft} month${monthsLeft === 1 ? "" : "s"} to meet ${dateText}.`,
+        );
+      } else if (targetDate) {
+        detailParts.push(`The target date ${dateText} has passed.`);
+      } else {
+        detailParts.push("No target date is set, so the report shows saved progress only.");
+      }
+    }
+
+    const tips = [];
+    if (remaining <= 0) {
+      tips.push("Goal reached. Keep the amount in a separate account or set a larger target.");
+    } else {
+      if (neededMonthly !== null) {
+        tips.push(`Set aside about ${inr(neededMonthly)} each month for ${name}.`);
+      }
+      if (surplus > 0) {
+        tips.push(`Your average monthly surplus is ${inr(surplus)}. Direct part of it to ${name} before variable spending.`);
+      } else {
+        tips.push(`Reduce expenses to create a monthly surplus for ${name}.`);
+      }
+      if (String(item?.type).toUpperCase() === "EMERGENCY_FUND") {
+        tips.push("Keep the emergency fund in a separate account you can reach quickly.");
+      }
+    }
+
+    tracked.push({
+      id: `saved-goal-${item?._id ? String(item._id) : index + 1}`,
+      title: name,
+      type: item?.type || "SAVINGS",
+      tracked: true,
+      target: `${inr(target)}${dateText ? ` by ${dateText}` : ""}`,
+      current: `${inr(saved)} (${pct(progressPct, 1)})`,
+      progressPct: round1(progressPct),
+      status,
+      detail: detailParts.join(" "),
+      tips,
+    });
+  });
+
+  if (tracked.length > 0) {
+    return tracked;
+  }
 
   if (savingsRate === null) {
     goals.push({
@@ -677,7 +936,6 @@ const buildGoals = ({
   }
 
   const emergencyTarget = avgMonthlyExpense * 6;
-  const surplus = avgMonthlyIncome - avgMonthlyExpense;
   goals.push({
     id: "emergency-fund",
     title: "Emergency fund",
@@ -1030,6 +1288,7 @@ const analyzeReportData = (raw = {}) => {
   const monthlyExpenseAverage = totalExpense / activeMonths;
 
   const marketRisk = buildMarketRisk(raw);
+  const cashFlowOutlook = buildCashFlowOutlook(raw);
   const riskRegister = buildRiskRegister({
     now,
     savingsRate,
@@ -1053,6 +1312,8 @@ const analyzeReportData = (raw = {}) => {
     intelligence,
   });
   const goals = buildGoals({
+    now,
+    savedGoals: Array.isArray(raw.savedGoals) ? raw.savedGoals : [],
     savingsRate,
     balance,
     totalIncome,
@@ -1096,7 +1357,11 @@ const analyzeReportData = (raw = {}) => {
   if (tips.length < 4) {
     tips.push("Keep descriptions on expenses so records are easy to recognise.");
   }
-  for (const tip of [...goals.flatMap((goal) => goal.tips || []), ...(marketRisk.tips || [])]) {
+  for (const tip of [
+    ...(cashFlowOutlook.tips || []),
+    ...goals.flatMap((goal) => goal.tips || []),
+    ...(marketRisk.tips || []),
+  ]) {
     if (tip && !tips.includes(tip)) tips.push(tip);
   }
   const uniqueTips = [...new Set(tips)].slice(0, 12);
@@ -1171,6 +1436,7 @@ const analyzeReportData = (raw = {}) => {
     },
     riskRegister,
     marketRisk,
+    cashFlowOutlook,
     goals,
     anomalies,
     recommendations,
@@ -1210,6 +1476,30 @@ const collectInvestmentData = async (userId) => {
   }
 };
 
+const collectGoalData = async (userId) => {
+  try {
+    return await GoalModel.find({ userID: userId })
+      .sort({ createdAt: 1 })
+      .select("name type targetAmount savedAmount targetDate notes")
+      .lean();
+  } catch {
+    return [];
+  }
+};
+
+const collectForecastData = async (userId, now) => {
+  try {
+    return await generateFinancialForecast({
+      userId,
+      openingCash: 0,
+      horizonMonths: FORECAST_HORIZON_MONTHS,
+      now,
+    });
+  } catch {
+    return null;
+  }
+};
+
 const collectRawReportData = async (userId) => {
   const objectId = new mongoose.Types.ObjectId(String(userId));
   const now = new Date();
@@ -1238,6 +1528,8 @@ const collectRawReportData = async (userId) => {
     recurring,
     categories,
     investmentData,
+    savedGoals,
+    forecast,
   ] = await Promise.all([
     IncomeModel.aggregate([
       { $match: { userID: objectId } },
@@ -1287,6 +1579,8 @@ const collectRawReportData = async (userId) => {
       .lean(),
     CategoryModel.find({}).select("_id name type").lean(),
     collectInvestmentData(objectId),
+    collectGoalData(objectId),
+    collectForecastData(objectId, now),
   ]);
 
   const incomeTotals = incomeTotalsRows[0] || { total: 0, count: 0 };
@@ -1320,6 +1614,8 @@ const collectRawReportData = async (userId) => {
     activeRecurring: recurring,
     portfolio: investmentData.portfolio,
     marketOverview: investmentData.marketOverview,
+    savedGoals,
+    forecast,
     firstDate: expenseTotals.firstDate || null,
     lastDate: expenseTotals.lastDate || now,
   };
@@ -1802,6 +2098,91 @@ const writePdfReport = (doc, reportData) => {
     );
   }
 
+  // Cash-flow outlook
+  const outlook = report.cashFlowOutlook || {};
+  ensureSpace(doc, 110);
+  drawSectionTitle(doc, "Cash-flow outlook", "Projected income, expenses and negative balance risks from the forecasting module.");
+  if (!outlook.available) {
+    doc.font("Helvetica").fontSize(8.5).fillColor(MUTED).text(
+      String(outlook.summary || "A cash-flow outlook could not be generated for this report."),
+      PAGE_MARGIN,
+      doc.y,
+      { width: CONTENT_WIDTH },
+    );
+    doc.y += 10;
+  } else {
+    const expected = outlook.expected || {};
+    const outlookTone =
+      outlook.level === "high" ? NEGATIVE : outlook.level === "medium" ? WARNING : outlook.level === "low" ? POSITIVE : MUTED;
+    drawStatTiles(doc, [
+      { label: "Projected income", value: inr(expected.totalIncome), color: POSITIVE, hint: `${num(outlook.horizonMonths)} month outlook` },
+      { label: "Projected expenses", value: inr(expected.totalExpenses), color: NEGATIVE },
+      {
+        label: "Net cash flow",
+        value: inr(expected.netCashFlow),
+        color: num(expected.netCashFlow) < 0 ? NEGATIVE : POSITIVE,
+        hint: "Starts from zero opening cash",
+      },
+      {
+        label: "Closing flow",
+        value: inr(expected.closingBalance),
+        color: num(expected.closingBalance) < 0 ? NEGATIVE : POSITIVE,
+        hint: "Cumulative net flow, not a bank balance",
+      },
+    ]);
+    doc.font("Helvetica-Bold").fontSize(9).fillColor(outlookTone).text(
+      `Outlook risk level: ${String(outlook.level || "unknown").toUpperCase()}`,
+      PAGE_MARGIN,
+      doc.y,
+    );
+    doc.y += 2;
+    doc.font("Helvetica").fontSize(8.5).fillColor(MUTED).text(String(outlook.summary || ""), PAGE_MARGIN, doc.y, {
+      width: CONTENT_WIDTH,
+    });
+    doc.y += 8;
+
+    if (Array.isArray(outlook.monthly) && outlook.monthly.length) {
+      drawKeyValueRows(
+        doc,
+        outlook.monthly.map((month) => ({
+          label: month.label || month.month,
+          value: `Income ${inr(month.totalIncome)} · Expenses ${inr(month.totalExpenses)} · Net ${inr(month.netCashFlow)} · Closing ${inr(month.closingBalance)}`,
+          color: month.closingBalance < 0 ? NEGATIVE : INK,
+        })),
+      );
+    }
+
+    drawBulletCards(
+      doc,
+      (outlook.risks || []).map((risk) => ({
+        title: `${risk.title} (${String(risk.level).toUpperCase()})`,
+        detail: [risk.detail, risk.action ? `Action: ${risk.action}` : ""].filter(Boolean).join(" "),
+        tone:
+          risk.level === "high" ? NEGATIVE : risk.level === "medium" ? WARNING : risk.level === "low" ? POSITIVE : PRIMARY,
+      })),
+    );
+    if (Array.isArray(outlook.tips) && outlook.tips.length) {
+      drawBulletCards(
+        doc,
+        outlook.tips.map((tip) => ({ title: tip })),
+        { color: PRIMARY },
+      );
+    }
+    if (Array.isArray(outlook.warnings) && outlook.warnings.length) {
+      drawBulletCards(
+        doc,
+        outlook.warnings.map((warning) => ({ title: `Forecast note: ${warning}` })),
+        { color: WARNING },
+      );
+    }
+    if (Array.isArray(outlook.dataNotes) && outlook.dataNotes.length) {
+      doc.font("Helvetica").fontSize(7.5).fillColor(MUTED).text(outlook.dataNotes.join(" "), PAGE_MARGIN, doc.y, {
+        width: CONTENT_WIDTH,
+      });
+      doc.y += 12;
+    }
+  }
+
   // Market risk
   const marketRisk = report.marketRisk || {};
   const marketPortfolio = marketRisk.portfolio || {};
@@ -1911,7 +2292,7 @@ const writePdfReport = (doc, reportData) => {
   // Goals and improvement tips
   if (Array.isArray(report.goals) && report.goals.length) {
     ensureSpace(doc, 90);
-    drawSectionTitle(doc, "Goals and improvement tips", "Progress against planning targets built from your records.");
+    drawSectionTitle(doc, "Goals and improvement tips", "Progress against your saved goals, or planning targets when none are saved.");
     drawBulletCards(
       doc,
       report.goals.map((goal) => ({
@@ -1928,7 +2309,7 @@ const writePdfReport = (doc, reportData) => {
             ? NEGATIVE
             : goal.status === "behind"
               ? WARNING
-              : goal.status === "on-track"
+              : goal.status === "on-track" || goal.status === "achieved"
                 ? POSITIVE
                 : PRIMARY,
       })),
